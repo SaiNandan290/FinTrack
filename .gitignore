@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+*.db
+node_modules/
+dist/
+apps/web/android/
+ml/artifacts/
+ml/reports/
+ml/data/*.csv
+.pytest_cache/
+*.joblib

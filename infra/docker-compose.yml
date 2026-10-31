@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: fintrack, POSTGRES_PASSWORD: fintrack, POSTGRES_DB: fintrack }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U fintrack"], interval: 5s, retries: 10 }
+  api:
+    build: ../apps/api
+    env_file: ../apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://fintrack:fintrack@db:5432/fintrack
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["8000:8000"]
+volumes:
+  pgdata:
