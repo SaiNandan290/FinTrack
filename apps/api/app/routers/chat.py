@@ -6,9 +6,19 @@ from ..deps import current_user
 from ..models import ChatLog, LLMEvalResult, User
 from ..schemas import ChatIn
 from ..services import chat as chat_svc
-from ..services import llm_eval
+from ..services import llm, llm_eval
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+@router.get("/status")
+def status(user: User = Depends(current_user)):
+    return llm.status()
+
+
+@router.post("/ping")
+def ping(user: User = Depends(current_user)):
+    return llm.ping()
 
 
 @router.post("")

@@ -17,3 +17,6 @@
 * Encrypted fields use one server key; there is no per-user key or key rotation.
 * No email verification or password reset flow yet.
 * On Google Play, notification-listener access needs a policy declaration and review. Sideloading works for a personal project.
+
+## AI key handling
+The Gemini/Groq key is read only from `apps/api/.env` (or the host's environment variables). It is sent in an HTTP header, never put in a URL, never returned by any endpoint (`/chat/status` only says whether one is set), and the browser never sees it.

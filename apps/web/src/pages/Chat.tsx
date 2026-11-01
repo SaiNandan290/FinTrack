@@ -1,6 +1,7 @@
 import { ChevronDown, SendHorizonal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Card, Skeleton } from "../components/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Btn, Card, Skeleton } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { ChatReply, ChatSource } from "../lib/types";
 
@@ -16,6 +17,8 @@ export default function Chat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => api.get<{ configured: boolean; provider: string; model: string | null }>("/chat/status") });
+  const [ping, setPing] = useState<string>("");
 
   useEffect(() => {
     api.get<{ question: string; answer: string; sources: ChatSource[]; provider: string }[]>("/chat/history?limit=10").then((h) =>
@@ -38,6 +41,15 @@ export default function Chat() {
   return (
     <div className="flex flex-col h-[calc(100dvh-9rem)] md:h-[calc(100dvh-4rem)] max-w-3xl mx-auto">
       <h1 className="font-display text-3xl font-semibold mb-3">Ask about your money</h1>
+      {ai.data && (
+        <div className={`mb-3 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5 text-sm ${ai.data.configured ? "bg-low/10 text-low" : "bg-high/15 text-high"}`}>
+          <span className="flex-1 min-w-48">
+            {ai.data.configured ? `AI connected: ${ai.data.provider} (${ai.data.model})` : "AI is not connected. Add GEMINI_API_KEY to apps/api/.env and restart the API. Basic answers still work."}
+          </span>
+          <Btn variant="soft" className="!py-1.5" onClick={async () => { setPing("Testing…"); const r = await api.post<{ ok: boolean; reply?: string; error?: string }>("/chat/ping"); setPing(r.ok ? "Connection works" : r.error ?? "Failed"); }}>Test connection</Btn>
+          {ping && <span className="w-full text-xs text-text">{ping}</span>}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto space-y-4 pr-1">
         {msgs.length === 0 && (
           <Card className="space-y-3">

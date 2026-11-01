@@ -117,6 +117,8 @@ def answer(db: Session, user: User, message: str, history: list[dict] | None = N
             notice = f"AI provider unavailable ({e}). Showing a basic answer from your data."
             text = None
     if text is None:
+        if llm.provider() == "none":
+            notice = "AI is not connected (no API key on the server), so this is a basic answer from your data."
         used = "offline"
         text, calls = fallback(db, user, message)
     sources = [{"tool": c["name"], "args": c["args"], "transaction_ids": (c["result"] or {}).get("source_ids", [])[:20]}

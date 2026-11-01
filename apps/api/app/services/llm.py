@@ -36,8 +36,40 @@ def _post(url: str, headers: dict, body: dict) -> dict:
         raise LLMError("The AI provider's free-tier rate limit was hit. Try again in a minute.")
     if r.status_code >= 400:
         log.error("LLM HTTP %s: %s", r.status_code, r.text[:300])
-        raise LLMError(f"provider returned HTTP {r.status_code}")
+        try:
+            detail = r.json().get("error", {})
+            detail = detail.get("message", "") if isinstance(detail, dict) else str(detail)
+        except ValueError:
+            detail = ""
+        hint = " - check your API key" if r.status_code in (400, 401, 403) else ""
+        raise LLMError(f"provider returned HTTP {r.status_code}{hint}: {detail[:160]}".strip(": "))
     return r.json()
+
+
+def _clean(obj):
+    """Make tool results JSON-safe (dates, Decimals...) before sending them to a provider."""
+    return json.loads(json.dumps(obj, default=str))
+
+
+def status() -> dict:
+    s = get_settings()
+    p = provider()
+    return {
+        "provider": p, "configured": p != "none",
+        "model": s.gemini_model if p == "gemini" else s.groq_model if p == "groq" else None,
+        "gemini_key_set": bool(s.gemini_api_key), "groq_key_set": bool(s.groq_api_key), "llm_provider_setting": s.llm_provider,
+    }
+
+
+def ping() -> dict:
+    """Makes one real, tiny call so you can confirm the key and model work."""
+    if provider() == "none":
+        return {"ok": False, "error": "No API key configured. Set GEMINI_API_KEY in apps/api/.env and restart the server."}
+    try:
+        text = complete_text("Reply with the single word: pong")
+        return {"ok": bool(text), "reply": text}
+    except LLMError as e:
+        return {"ok": False, "error": str(e)}
 
 
 def run_chat(system: str, history: list[dict], user_msg: str, tools: list[dict], execute) -> tuple[str, list[dict]]:
@@ -76,7 +108,7 @@ def _gemini(system, history, user_msg, tools, execute):
         contents.append({"role": "model", "parts": parts})
         responses = []
         for fc in fcs:
-            result = execute(fc["name"], fc.get("args", {}) or {})
+            result = _clean(execute(fc["name"], fc.get("args", {}) or {}))
             calls.append({"name": fc["name"], "args": fc.get("args", {}), "result": result})
             responses.append({"functionResponse": {"name": fc["name"], "response": {"result": result}}})
         contents.append({"role": "user", "parts": responses})
@@ -104,7 +136,7 @@ def _groq(system, history, user_msg, tools, execute):
                 args = json.loads(tc["function"]["arguments"] or "{}")
             except json.JSONDecodeError:
                 args = {}
-            result = execute(tc["function"]["name"], args)
+            result = _clean(execute(tc["function"]["name"], args))
             calls.append({"name": tc["function"]["name"], "args": args, "result": result})
             msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps(result, default=str)[:12000]})
     raise LLMError("too many tool rounds")
