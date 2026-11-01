@@ -1,0 +1,51 @@
+package app.fintrack.mobile;
+
+import android.content.Intent;
+import android.provider.Settings;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.HashSet;
+import java.util.Set;
+import org.json.JSONException;
+
+/** JS bridge: the WebView uploads queued events with its own auth token; native code never sees credentials. */
+@CapacitorPlugin(name = "UpiQueue")
+public class UpiQueuePlugin extends Plugin {
+    @PluginMethod
+    public void isAccessGranted(PluginCall call) {
+        String enabled = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
+        boolean granted = enabled != null && enabled.contains(getContext().getPackageName());
+        call.resolve(new JSObject().put("granted", granted));
+    }
+
+    @PluginMethod
+    public void openAccessSettings(PluginCall call) {
+        Intent i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getPending(PluginCall call) {
+        JSArray arr = new JSArray();
+        org.json.JSONArray cur = UpiStore.list(getContext());
+        for (int i = 0; i < cur.length(); i++) arr.put(cur.opt(i));
+        call.resolve(new JSObject().put("events", arr));
+    }
+
+    @PluginMethod
+    public void clearPending(PluginCall call) {
+        Set<String> ids = new HashSet<>();
+        try {
+            JSArray a = call.getArray("ids");
+            if (a != null) for (int i = 0; i < a.length(); i++) ids.add(a.getString(i));
+        } catch (JSONException e) { call.reject("bad ids"); return; }
+        UpiStore.remove(getContext(), ids);
+        call.resolve();
+    }
+}

@@ -1,0 +1,124 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Plus, Repeat } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { PriorityRing, TrendChart } from "../components/charts";
+import { TxForm } from "../components/TxForm";
+import { Btn, Card, Empty, MonthNav, PriorityBadge, Skeleton, useMonth, useToast } from "../components/ui";
+import { api } from "../lib/api";
+import { inr, pct, dayLabel } from "../lib/format";
+import { useSummary, useTrend } from "../lib/hooks";
+import { PRIORITY_COLOR, Priority } from "../lib/types";
+
+export default function Dashboard() {
+  const { month } = useMonth();
+  const { data: s, isLoading } = useSummary(month);
+  const { data: t } = useTrend(6);
+  const [adding, setAdding] = useState(false);
+  const qc = useQueryClient();
+  const toast = useToast();
+
+  async function confirmAll() {
+    const r = await api.post<{ confirmed: number }>(`/transactions/confirm-pending?month=${month}`);
+    toast(`${r.confirmed} recurring payment${r.confirmed === 1 ? "" : "s"} confirmed`);
+    qc.invalidateQueries();
+  }
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-semibold">Your month</h1>
+        <div className="flex items-center gap-2"><MonthNav /><Btn onClick={() => setAdding(true)}><Plus size={18} /> Add spend</Btn></div>
+      </header>
+
+      {isLoading || !s ? (
+        <div className="grid md:grid-cols-2 gap-5"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
+      ) : (
+        <>
+          {s.pending_count > 0 && (
+            <Card className="flex flex-wrap items-center gap-3 !p-4 border-high/40">
+              <Repeat className="text-high" size={20} />
+              <p className="flex-1 text-sm min-w-48"><b>{s.pending_count} recurring payment{s.pending_count > 1 ? "s" : ""}</b> ({inr(s.pending_total)}) carried over from last month. Check the amounts, then confirm.</p>
+              <Link to="/transactions?status=pending"><Btn variant="soft">Review</Btn></Link>
+              <Btn onClick={confirmAll}>Confirm all</Btn>
+            </Card>
+          )}
+
+          {s.transaction_count === 0 ? (
+            <Card><Empty title="No spends in this month yet" hint="Add one by hand, import your existing budget file, or (on Android) let UPI payments log themselves." action={<div className="flex gap-2 justify-center"><Btn onClick={() => setAdding(true)}>Add spend</Btn><Link to="/import"><Btn variant="soft">Import a file</Btn></Link></div>} /></Card>
+          ) : (
+            <div className="grid lg:grid-cols-5 gap-5">
+              <Card className="lg:col-span-2 flex flex-col items-center gap-4">
+                <PriorityRing s={s} />
+                <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs text-muted">
+                  {s.by_priority.map((p) => <span key={p.name} className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: PRIORITY_COLOR[p.name as Priority] }} />{p.name} {pct(p.share)}</span>)}
+                </div>
+              </Card>
+              <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+                <Stat label="Income" value={inr(s.income)} sub={s.income_source === "none" ? "Add it in Plan" : undefined} />
+                <Stat label="Saved so far" value={inr(s.savings)} tone={s.savings >= 0 ? "text-low" : "text-critical"} />
+                <Stat label="Savings rate" value={pct(s.savings_rate)} />
+                <Card className="col-span-2 sm:col-span-3">
+                  <h2 className="font-display text-lg mb-3">Biggest categories</h2>
+                  <ul className="space-y-3">
+                    {s.by_category.slice(0, 5).map((c) => (
+                      <li key={c.category}>
+                        <div className="flex items-center justify-between text-sm mb-1.5"><span className="flex items-center gap-2">{c.category}<PriorityBadge p={c.priority} /></span><span className="num">{inr(c.amount)}</span></div>
+                        <div className="h-2 rounded-full bg-raised"><div className="h-2 rounded-full" style={{ width: `${Math.max(c.share * 100, 2)}%`, background: PRIORITY_COLOR[c.priority] }} /></div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </div>
+            </div>
+          )}
+
+          {t && t.months.some((m) => m.expense > 0) && (
+            <Card>
+              <div className="flex items-baseline justify-between mb-2"><h2 className="font-display text-lg">Last 6 months</h2><span className="text-sm text-muted">Next month estimate: <b className="text-high num">{inr(t.forecast.expense)}</b></span></div>
+              <TrendChart t={t} />
+            </Card>
+          )}
+
+          <div className="grid md:grid-cols-2 gap-5">
+            {s.budget_vs_actual.length > 0 && (
+              <Card>
+                <h2 className="font-display text-lg mb-3">Against your budget</h2>
+                <ul className="space-y-3">
+                  {s.budget_vs_actual.slice(0, 8).map((b) => {
+                    const over = (b.used_pct ?? 0) > 1;
+                    return (
+                      <li key={b.category} className="text-sm">
+                        <div className="flex justify-between mb-1.5"><span>{b.category}</span><span className={`num ${over ? "text-critical" : "text-muted"}`}>{inr(b.actual)} / {inr(b.limit)}</span></div>
+                        <div className="h-2 rounded-full bg-raised"><div className="h-2 rounded-full" style={{ width: `${Math.min((b.used_pct ?? 0) * 100, 100)}%`, background: over ? "#ff5d73" : "#5eeaa8" }} /></div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            )}
+            {s.anomalies.length > 0 && (
+              <Card>
+                <h2 className="font-display text-lg mb-3 flex items-center gap-2"><AlertTriangle size={18} className="text-high" /> Unusually large spends</h2>
+                <ul className="space-y-2.5 text-sm">
+                  {s.anomalies.slice(0, 5).map((a) => <li key={a.id} className="flex justify-between gap-3"><span>{a.category} · {dayLabel(a.date)}</span><span className="num text-high">{inr(a.amount)} <span className="text-muted">vs usual {inr(a.typical)}</span></span></li>)}
+                </ul>
+              </Card>
+            )}
+          </div>
+        </>
+      )}
+      {adding && <TxForm onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <Card className="!p-4">
+      <p className="text-sm text-muted">{label}</p>
+      <p className={`font-display text-2xl font-semibold num mt-1 ${tone ?? ""}`}>{value}</p>
+      {sub && <p className="text-xs text-muted mt-1">{sub}</p>}
+    </Card>
+  );
+}

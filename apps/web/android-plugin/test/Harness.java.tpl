@@ -1,0 +1,22 @@
+class T {
+  static int fail = 0;
+  static void eq(String name, UpiParser.Parsed p, Double amt, String m) {
+    boolean ok = (amt == null) ? p == null : (p != null && Math.abs(p.amount - amt) < 1e-9 && java.util.Objects.equals(p.merchant, m));
+    if (!ok) { fail++; System.out.println("FAIL " + name + " -> " + (p == null ? "null" : p.amount + " / " + p.merchant)); }
+  }
+  public static void main(String[] a) {
+    eq("gpay", UpiParser.parse("Payment successful", "You paid ₹349.00 to Swiggy on 12 Oct"), 349.0, "Swiggy");
+    eq("phonepe", UpiParser.parse("Paid ₹1,250", "Paid to BigBasket Ref 483920193812"), 1250.0, "BigBasket");
+    eq("bank", UpiParser.parse("HDFC Bank", "Rs.500.00 debited from a/c XX1234 on 12-10-24 to VPA rahul@okhdfc (UPI Ref 4839201938)"), 500.0, null);
+    eq("credit", UpiParser.parse("Money received", "You received ₹500 from Rahul"), null, null);
+    eq("refund", UpiParser.parse("Refund", "₹200 refunded to your account"), null, null);
+    eq("failed", UpiParser.parse("Payment failed", "Payment of ₹99 to Zomato failed"), null, null);
+    eq("otp", UpiParser.parse("OTP", "Your OTP is 483920. Rs 100 payment"), null, null);
+    eq("phone-in-name", UpiParser.parse("Paid", "You paid Rs 80 to 9876543210 via UPI"), 80.0, null);
+    eq("paytm", UpiParser.parse("Paytm", "Sent ₹60.5 to Chai Point from Paytm Bank"), 60.5, "Chai Point");
+    System.out.println(fail == 0 ? "ALL PARSER TESTS PASSED" : fail + " FAILED");
+  }
+}
+
+
+

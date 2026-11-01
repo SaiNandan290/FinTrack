@@ -1,0 +1,82 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Btn, Card, Input, useToast } from "../components/ui";
+import { api, ApiError, downloadExport, logout } from "../lib/api";
+import { isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess } from "../lib/upi";
+
+interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
+const METRIC_LABEL: Record<string, string> = { accuracy: "Correct answers", hallucination_rate: "Invented numbers", groundedness: "Backed by your data", relevance: "On topic", refusal_accuracy: "Declined off-topic", median_latency_ms: "Median speed (ms)" };
+
+export default function Settings() {
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ email: string; email_notifications: boolean }>("/auth/me") });
+  const audit = useQuery({ queryKey: ["audit"], queryFn: () => api.get<{ ts: string; action: string; detail: string }[]>("/account/audit") });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [upi, setUpi] = useState({ granted: false, pending: 0 });
+  const [ev, setEv] = useState<EvalRes | null>(null);
+  const [evBusy, setEvBusy] = useState(false);
+  const [pw, setPw] = useState("");
+  const [confirmDel, setConfirmDel] = useState(false);
+
+  useEffect(() => { if (isNative) Promise.all([upiAccess(), pendingUpiCount()]).then(([granted, pending]) => setUpi({ granted, pending })); }, []);
+
+  async function runEval() {
+    setEvBusy(true);
+    try { setEv(await api.post<EvalRes>("/chat/eval")); } catch (e) { toast(e instanceof ApiError ? e.message : "Evaluation failed", "err"); } finally { setEvBusy(false); }
+  }
+  async function del() {
+    try { await api.post("/account/delete", { password: pw }); logout(); } catch (e) { toast(e instanceof ApiError ? e.message : "Failed", "err"); }
+  }
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      <h1 className="font-display text-3xl font-semibold">Settings</h1>
+      <Card className="space-y-3">
+        <p className="text-sm text-muted">Signed in as <b className="text-text">{me.data?.email}</b></p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={me.data?.email_notifications ?? false} onChange={async (e) => { await api.patch("/auth/me", { email_notifications: e.target.checked }); qc.invalidateQueries({ queryKey: ["me"] }); }} /> Email me when a new month's recurring payments are ready</label>
+        <div className="flex flex-wrap gap-2"><Link to="/import"><Btn variant="soft">Import a file</Btn></Link><Btn variant="soft" onClick={() => logout()}>Log out</Btn></div>
+      </Card>
+
+      {isNative && (
+        <Card className="space-y-3">
+          <h2 className="font-display text-lg">UPI auto-capture</h2>
+          <p className="text-sm text-muted">FinTrack reads payment notifications on this phone, keeps only the amount, time and merchant name, and discards everything else (account numbers, UPI IDs, phone numbers, reference IDs) before anything leaves the device.</p>
+          <p className="text-sm">Notification access: <b className={upi.granted ? "text-low" : "text-high"}>{upi.granted ? "on" : "off"}</b> · {upi.pending} waiting to upload</p>
+          <div className="flex gap-2">
+            {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
+            <Btn variant="soft" onClick={async () => { const n = await syncUpi(); toast(`${n} payment${n === 1 ? "" : "s"} uploaded`); qc.invalidateQueries(); setUpi({ ...upi, pending: 0 }); }}>Upload now</Btn>
+          </div>
+        </Card>
+      )}
+
+      <Card className="space-y-3">
+        <h2 className="font-display text-lg">Check the assistant's accuracy</h2>
+        <p className="text-sm text-muted">Asks the assistant a set of questions built from your own data, where the right answer is computed directly from your transactions, then scores correctness, invented numbers and relevance.</p>
+        <Btn onClick={runEval} disabled={evBusy}>{evBusy ? "Running…" : "Run quality check"}</Btn>
+        {ev && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted">{ev.n} questions · answered by {ev.provider}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {Object.entries(ev.metrics).map(([k, v]) => <div key={k} className="rounded-2xl bg-ink/50 p-3"><p className="text-xs text-muted">{METRIC_LABEL[k] ?? k}</p><p className="font-display text-xl num">{v == null ? "–" : k.includes("latency") ? v : `${Math.round(v * 100)}%`}</p></div>)}
+            </div>
+            <ul className="divide-y divide-line/40 text-sm">
+              {ev.results.map((r) => <li key={r.question} className="py-2"><p>{r.question}</p><p className="text-xs text-muted">{r.answer.slice(0, 160)}</p><p className="text-xs mt-1">{r.accuracy === null ? "n/a" : r.accuracy ? "✓ correct" : "✗ incorrect"} · {r.hallucinated ? "✗ unsupported number" : "✓ grounded"}</p></li>)}
+            </ul>
+          </div>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="font-display text-lg">Your data</h2>
+        <Btn variant="soft" onClick={downloadExport}>Download everything as JSON</Btn>
+        <details><summary className="text-sm text-muted cursor-pointer">Security activity</summary>
+          <ul className="mt-2 text-xs text-muted space-y-1">{audit.data?.slice(0, 15).map((a, i) => <li key={i}>{new Date(a.ts + "Z").toLocaleString("en-IN")} · {a.action}{a.detail ? ` · ${a.detail}` : ""}</li>)}</ul></details>
+        {!confirmDel ? <Btn variant="danger" onClick={() => setConfirmDel(true)}>Delete my account and data</Btn> : (
+          <div className="space-y-2"><p className="text-sm text-critical">This permanently deletes all your data. Enter your password to confirm.</p>
+            <div className="flex gap-2"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" /><Btn variant="danger" onClick={del} disabled={!pw}>Delete</Btn></div></div>
+        )}
+      </Card>
+    </div>
+  );
+}

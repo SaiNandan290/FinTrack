@@ -1,0 +1,53 @@
+# FinTrack - AI personal finance tracker, budget optimiser and adviser
+
+Web (PWA) + Android app sharing one React codebase and one FastAPI backend.
+
+| Capability | Where |
+|---|---|
+| Import any budget file (CSV/XLSX/JSON/PDF), any columns/categories, optional AI-assisted column mapping | `apps/api/app/services/importer.py`, `/import/*`, `pages/Import.tsx` |
+| Salary + goals ("₹X in N months") | `/plan/income`, `/plan/goals`, `pages/Plan.tsx` |
+| Manual spends (amount, category, payment method) | `/transactions`, `components/TxForm.tsx` |
+| Auto priority + user override (per spend or per category) | `services/priority.py` |
+| Priority-aware optimiser (LP) + plain-language explanation | `services/optimizer.py`, `/plan/optimize` |
+| Monthly cycle, recurring critical payments pre-filled for confirmation, email | `services/rollover.py`, `scheduler.py` |
+| Android UPI capture with on-device redaction | `apps/web/android-plugin/*`, `routers/upi.py` |
+| Cross-device sync | `/transactions/sync`, 60 s polling + focus refetch, offline queue in `lib/api.ts` |
+| Visuals: priority ring, donut, treemap, Sankey, calendar heatmap, trend + forecast | `components/charts.tsx`, `pages/Visualize.tsx` |
+| Finance chatbot with tool-calling and source citations | `services/chat.py`, `chat_tools.py`, `pages/Chat.tsx` |
+| LLM evaluation (accuracy, groundedness, hallucination, relevance) | `services/llm_eval.py`, Settings → quality check |
+| Data science (cleaning, EDA, classifier, anomaly, forecast) | `ml/` |
+| DB tables for users, transactions, results, logs | `app/models.py` |
+
+## Run locally
+```bash
+# API
+cd apps/api && python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env            # add GEMINI_API_KEY for the AI chat (works offline without it)
+python -m pytest -q             # 22 tests
+uvicorn app.main:app --reload   # http://localhost:8000/docs
+
+# Web
+cd apps/web && cp .env.example .env && npm install && npm run dev      # http://localhost:5173
+```
+Or `docker compose -f infra/docker-compose.yml up --build` for API + Postgres.
+
+Demo data: `python -m app.scripts.seed --file "<csv>"` (run from `apps/api`).
+
+## Android
+```bash
+cd apps/web
+VITE_API_URL=https://your-api.example.com npm run android:setup     # builds, adds android/, copies plugin, patches manifest, syncs
+npx cap open android                                               # run from Android Studio, or: cd android && ./gradlew assembleDebug
+```
+On the phone: Settings → UPI auto-capture → turn on notification access for FinTrack. Parser tests: `sh apps/web/scripts/test-upi-parser.sh`.
+Use an **https** API URL; Android blocks cleartext traffic by default.
+
+## Deploy
+* API → Render (`render.yaml`) or Fly/Railway; DB → Neon/Supabase free Postgres (`DATABASE_URL`). Set `SECRET_KEY`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, optional `GEMINI_API_KEY`.
+* Web → Vercel/Cloudflare Pages with root `apps/web`, build `npm run build`, output `dist`, env `VITE_API_URL`.
+* Free API tiers sleep when idle; the first request after a pause is slow and the 1st-of-month job may not fire. The app also runs the rollover on first visit of each month, so nothing is missed.
+
+## Verified vs not verified
+Verified in the build environment: 22 backend tests pass; web app type-checks and builds; the ML scripts run end-to-end on a synthetic file; the UPI parser passes its 9 unit tests; the API was exercised over HTTP with 1,151 imported rows.
+**Not verified:** the Android build (no Android SDK available), the UI in a real browser (no screenshots taken), live Gemini/Groq calls (no keys; model names and free-tier limits change, so check `GEMINI_MODEL` / `GROQ_MODEL`), cloud deployment, SMTP delivery, and anything on the real Kaggle dataset. See `docs/EVALUATION.md`.
