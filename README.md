@@ -35,13 +35,14 @@ Or `docker compose -f infra/docker-compose.yml up --build` for API + Postgres.
 Demo data: `python -m app.scripts.seed --file "<csv>"` (run from `apps/api`).
 
 ## Android
+Full guide: `docs/ANDROID.md`.
 ```bash
-cd apps/web
-VITE_API_URL=https://your-api.example.com npm run android:setup     # builds, adds android/, copies plugin, patches manifest, syncs
-npx cap open android                                               # run from Android Studio, or: cd android && ./gradlew assembleDebug
+cd apps/web && npm install
+npm run android:dev                                   # emulator + local API over http (development only)
+npm run android:setup -- --api https://your-api.example.com   # https build
+npm run android:open                                  # opens Android Studio, then press Run
 ```
 On the phone: Settings → UPI auto-capture → turn on notification access for FinTrack. Parser tests: `sh apps/web/scripts/test-upi-parser.sh`.
-Use an **https** API URL; Android blocks cleartext traffic by default.
 
 ## Deploy
 * API → Render (`render.yaml`) or Fly/Railway; DB → Neon/Supabase free Postgres (`DATABASE_URL`). Set `SECRET_KEY`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, optional `GEMINI_API_KEY`.

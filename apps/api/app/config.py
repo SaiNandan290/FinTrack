@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     field_encryption_key: str = ""  # urlsafe base64 Fernet key; derived from secret_key if empty
     access_token_minutes: int = 30
     refresh_token_days: int = 30
-    cors_origins: str = "http://localhost:5173,https://localhost,capacitor://localhost"
+    cors_origins: str = "http://localhost:5173,http://localhost,https://localhost,capacitor://localhost"
 
     # LLM (free tiers change - verify current models/quotas in provider consoles)
     llm_provider: str = "auto"  # auto | gemini | groq | none
