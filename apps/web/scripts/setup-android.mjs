@@ -12,6 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
 const args = process.argv.slice(2);
 const dev = args.includes("--dev");
+const clean = args.includes("--clean"); // delete android/ (stale caches / old paths) and regenerate it
 const apiIdx = args.indexOf("--api");
 const api = apiIdx >= 0 ? args[apiIdx + 1] : process.env.VITE_API_URL || (dev ? "http://10.0.2.2:8000" : "");
 
@@ -29,6 +30,10 @@ const run = (cmd) => { console.log(`\n> ${cmd}`); execSync(cmd, { stdio: "inheri
 
 console.log(`API address baked into this build: ${api}${dev ? "  (DEV MODE: cleartext http allowed)" : ""}`);
 run("npm run build");
+if (clean && fs.existsSync("android")) {
+  console.log("Removing old android/ folder (close Android Studio first if this fails)...");
+  fs.rmSync("android", { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
 if (!fs.existsSync("android")) run("npx cap add android");
 
 // 1) copy the native UPI plugin into the generated project

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "android:setup": "node scripts/setup-android.mjs",
     "android:dev": "node scripts/setup-android.mjs --dev",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "android:doctor": "node scripts/android-doctor.mjs",
+    "android:reset": "node scripts/setup-android.mjs --dev --clean"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

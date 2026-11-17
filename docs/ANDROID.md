@@ -23,7 +23,8 @@ Moving the Android Studio *program* does not move the big folders. These stay on
 |---|---|---|---|
 | Android SDK + emulator system images | `C:\Users\<you>\AppData\Local\Android\Sdk` | `E:\Android\Sdk` | SDK Manager setting + `ANDROID_HOME` |
 | Gradle cache (often 5-10 GB) | `C:\Users\<you>\.gradle` | `E:\gradle-home` | `GRADLE_USER_HOME` |
-| Emulator devices (AVDs) | `C:\Users\<you>\.android\avd` | `E:\Android\avd` | `ANDROID_AVD_HOME` |
+| `.android` folder (adb keys, settings, AVDs) | `C:\Users\<you>\.android` | `E:\.android` | `ANDROID_USER_HOME` |
+| Emulator devices (AVDs) | `C:\Users\<you>\.android\avd` | `E:\.android\avd` | `ANDROID_AVD_HOME` |
 | npm cache | `C:\Users\<you>\AppData\Local\npm-cache` | `E:\npm-cache` | `npm config set cache` |
 
 1. **Close Android Studio.** Move or create the folders above on E:.
@@ -31,7 +32,8 @@ Moving the Android Studio *program* does not move the big folders. These stay on
    ```powershell
    setx ANDROID_HOME "E:\Android\Sdk"
    setx GRADLE_USER_HOME "E:\gradle-home"
-   setx ANDROID_AVD_HOME "E:\Android\avd"
+   setx ANDROID_USER_HOME "E:\.android"
+   setx ANDROID_AVD_HOME "E:\.android\avd"
    npm config set cache "E:\npm-cache"
    ```
    Close and reopen PowerShell and Android Studio afterwards. Check with `echo $env:ANDROID_HOME`.
@@ -46,3 +48,25 @@ Moving the Android Studio *program* does not move the big folders. These stay on
    ```
    `--sdk` is optional when `ANDROID_HOME` is set. It writes `android/local.properties` so Gradle finds the SDK even when you build from the command line.
 6. If Android Studio says "SDK location not found", open *Settings → Android SDK* and set the path to your E: folder, then *File → Sync Project with Gradle Files*.
+
+## Troubleshooting: Android Studio still uses old C: paths
+The FinTrack source contains no hard-coded drive paths (checked by `npm run android:doctor`). Old paths come from files generated on your machine *before* the move:
+
+| Where | Why it is stale | Fix |
+|---|---|---|
+| `apps\web\android\local.properties` | Android Studio wrote `sdk.dir=C\:\\Users\\...` when the project was first opened. Changing the IDE setting does not always rewrite it | `npm run android:reset` (regenerates the project) |
+| `apps\web\android\.idea`, `.gradle`, `build` | cached project paths | removed by `android:reset` |
+| `<AVD folder>\*.ini` | each emulator stores an absolute `path=` to its `.avd` folder | edit `path=` to the new location, or delete and recreate the emulator |
+| `ANDROID_USER_HOME` not set | tools silently re-create `C:\Users\<you>\.android` | set the variable (step 2 above) |
+| Android Studio's own caches | `C:\Users\<you>\AppData\Local\Google\AndroidStudio*` | *Help → Edit Custom Properties*, add `idea.system.path=E:/AndroidStudioData/system` and `idea.config.path=E:/AndroidStudioData/config`, restart. Then *File → Invalidate Caches → Invalidate and Restart* |
+| Gradle JDK | *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* may still name a C: JDK | choose **jbr-21** (the JDK bundled with your E: install) |
+
+`ijJvmDebugger*.gradle` is a temporary Gradle script the IDE generates for every Run. It is not part of FinTrack. It only repeats whatever paths the IDE and Gradle currently hold, so it stops showing C: paths once the sources above are fixed.
+
+**Recommended order**
+1. Close Android Studio.
+2. `cd E:\fintrack\apps\web`
+3. `npm run android:doctor` and read the FIX lines.
+4. Fix environment variables and emulator `.ini` files as shown.
+5. `npm run android:reset -- --sdk "E:\Android\Sdk"` then `npm run android:open`.
+6. In Android Studio: *File → Sync Project with Gradle Files*, then Run.
