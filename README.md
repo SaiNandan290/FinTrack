@@ -35,7 +35,7 @@ Or `docker compose -f infra/docker-compose.yml up --build` for API + Postgres.
 Demo data: `python -m app.scripts.seed --file "<csv>"` (run from `apps/api`).
 
 ## Android
-Full guide: `docs/ANDROID.md`.
+Full guide: `docs/ANDROID.md` (includes setup when Android Studio / the SDK live on another drive such as E:).
 ```bash
 cd apps/web && npm install
 npm run android:dev                                   # emulator + local API over http (development only)

@@ -2,6 +2,7 @@
 //   npm run android:setup -- --api https://your-api.example.com      (production-style: https API)
 //   npm run android:dev                                               (emulator + local API over http, development only)
 //   npm run android:dev -- --api http://192.168.1.20:8000             (real phone on the same Wi-Fi as your PC)
+// Android SDK on another drive (e.g. E:):  add  --sdk "E:\Android\Sdk"   (or set the ANDROID_HOME environment variable)
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,7 +39,21 @@ for (const f of fs.readdirSync("android-plugin")) {
 }
 console.log(`Copied plugin sources to ${pkgDir}`);
 
-// 2) patch AndroidManifest.xml (idempotent)
+// 2) tell Gradle where the Android SDK lives (needed when it is not in the default C: location)
+const sdkIdx = args.indexOf("--sdk");
+const sdk = sdkIdx >= 0 ? args[sdkIdx + 1] : process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+if (sdk) {
+  if (fs.existsSync(sdk)) {
+    fs.writeFileSync(path.join("android", "local.properties"), `sdk.dir=${sdk.replace(/\\/g, "/")}\n`);
+    console.log(`Gradle SDK location set to ${sdk}`);
+  } else {
+    console.warn(`WARNING: SDK folder not found: ${sdk} - Android Studio will ask for it when you open the project`);
+  }
+} else {
+  console.log("No --sdk / ANDROID_HOME given: Android Studio will fill in the SDK location when you open the project.");
+}
+
+// 3) patch AndroidManifest.xml (idempotent)
 const mf = path.join("android", "app", "src", "main", "AndroidManifest.xml");
 let xml = fs.readFileSync(mf, "utf8");
 if (!xml.includes("UpiListenerService")) {
