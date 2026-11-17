@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { api, ApiError, setTokens } from "../lib/api";
+import { api, ApiError, getApiUrl, setApiUrl, setTokens, testServer } from "../lib/api";
 import { Btn, Field, Input } from "../components/ui";
+import { isNative } from "../lib/upi";
 
 export default function Auth() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -8,6 +9,9 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState(getApiUrl());
+  const [serverMsg, setServerMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [showServer, setShowServer] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -16,7 +20,8 @@ export default function Auth() {
       const t = await api.post<{ access_token: string; refresh_token: string }>(`/auth/${mode}`, { email, password });
       setTokens(t.access_token, t.refresh_token);
     } catch (e) {
-      setErr(e instanceof ApiError ? (e.errors?.[0]?.message ?? e.message) : "Can't reach the server. Check your connection.");
+      if (e instanceof ApiError) setErr(e.errors?.[0]?.message ?? e.message);
+      else { setErr(`Can't reach the server at ${getApiUrl()}.`); setShowServer(true); }
     } finally { setBusy(false); }
   }
 
@@ -36,6 +41,18 @@ export default function Auth() {
           {err && <p className="text-sm text-critical" role="alert">{err}</p>}
           <Btn type="submit" className="w-full" disabled={busy}>{busy ? "One moment…" : mode === "login" ? "Log in" : "Create account"}</Btn>
         </form>
+        <details open={showServer} onToggle={(e) => setShowServer((e.target as HTMLDetailsElement).open)} className="rounded-2xl border border-line/60 p-3 text-sm">
+          <summary className="cursor-pointer text-muted">Server settings</summary>
+          <div className="mt-3 space-y-2">
+            <Input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://your-api.example.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Server address" />
+            <div className="flex gap-2">
+              <Btn type="button" variant="soft" className="!py-2" onClick={async () => { setServerMsg({ ok: true, message: "Testing…" }); setServerMsg(await testServer(server.trim().replace(/\/+$/, ""))); }}>Test connection</Btn>
+              <Btn type="button" variant="soft" className="!py-2" onClick={() => { setApiUrl(server); setServer(getApiUrl()); setServerMsg({ ok: true, message: `Saved. Using ${getApiUrl()}` }); }}>Save</Btn>
+            </div>
+            {serverMsg && <p className={`text-xs ${serverMsg.ok ? "text-low" : "text-high"}`}>{serverMsg.message}</p>}
+            {isNative && <p className="text-xs text-muted">On a phone, use your PC's Wi-Fi address, e.g. http://192.168.1.20:8000 (development build) or an https:// address.</p>}
+          </div>
+        </details>
         <button className="text-sm text-muted hover:text-text" onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}>
           {mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}
         </button>

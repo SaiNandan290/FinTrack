@@ -1,7 +1,31 @@
 // API client: bearer auth with silent refresh, plus an offline write queue for transaction mutations.
 // Token storage: localStorage (works for web + Capacitor WebView). See docs/SECURITY.md for the trade-off vs httpOnly cookies.
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
-const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue" };
+export const DEFAULT_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000").replace(/\/+$/, "");
+const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue", api: "ft_api_url" };
+
+/** The build-time address can be overridden inside the app (login screen -> Server settings), so a phone needs no rebuild. */
+export const getApiUrl = () => (localStorage.getItem(K.api) || DEFAULT_API_URL).replace(/\/+$/, "");
+export const setApiUrl = (u: string) => { const v = u.trim().replace(/\/+$/, ""); v && v !== DEFAULT_API_URL ? localStorage.setItem(K.api, v) : localStorage.removeItem(K.api); };
+
+/** Calls GET /health and explains the most common reasons for failure. */
+export async function testServer(url = getApiUrl()): Promise<{ ok: boolean; message: string }> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`${url}/health`, { signal: ctl.signal });
+    if (!r.ok) return { ok: false, message: `The server answered with HTTP ${r.status}. Is this the FinTrack API address?` };
+    return { ok: true, message: "Connected to the FinTrack server." };
+  } catch (e) {
+    const blocked = url.startsWith("http://") && location.protocol === "https:";
+    const why = (e as Error).name === "AbortError" ? "Timed out." : "Request failed.";
+    return {
+      ok: false,
+      message: `${why} Could not reach ${url}. ` + (blocked
+        ? "This build only allows https:// servers - use an https address, or rebuild with npm run android:dev. "
+        : "Check: the API is running with --host 0.0.0.0; phone and PC are on the same Wi-Fi; the PC firewall allows port 8000; the address uses your PC's Wi-Fi IP (not localhost or 10.0.2.2, which only work on the emulator); the API's CORS_ORIGINS includes http://localhost."),
+    };
+  } finally { clearTimeout(t); }
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public errors?: { field: string; message: string }[]) { super(message); }
@@ -20,7 +44,7 @@ let refreshing: Promise<boolean> | null = null;
 async function refresh(): Promise<boolean> {
   const rt = localStorage.getItem(K.refresh);
   if (!rt) return false;
-  refreshing ??= fetch(`${API_URL}/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }) })
+  refreshing ??= fetch(`${getApiUrl()}/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: rt }) })
     .then(async (r) => { if (!r.ok) return false; const d = await r.json(); localStorage.setItem(K.access, d.access_token); localStorage.setItem(K.refresh, d.refresh_token); return true; })
     .catch(() => false).finally(() => { refreshing = null; });
   return refreshing;
@@ -31,7 +55,7 @@ async function raw(method: string, path: string, body?: unknown, form?: FormData
   const at = localStorage.getItem(K.access);
   if (at) headers.Authorization = `Bearer ${at}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`${API_URL}${path}`, { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+  const res = await fetch(`${getApiUrl()}${path}`, { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) });
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
     if (await refresh()) return raw(method, path, body, form, false);
     logout();

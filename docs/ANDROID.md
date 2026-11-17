@@ -91,3 +91,26 @@ Real capture only reads notifications from GPay, PhonePe, Paytm, banking apps et
 Things to try: an incoming-money text (`adb shell cmd notification post -S bigtext -t Money tagx 'You received Rs 500 from Rahul'`) must be **ignored**; a message containing a phone number or UPI ID must not appear in the saved note. Run the same notification twice: only one spend should be created.
 
 If nothing appears: confirm notification access is on, check `adb devices` shows the emulator, and make sure the build is a debug build (installed from Android Studio, not a release APK). Use plain `Rs` rather than the ₹ sign in custom adb text, because Windows terminals often garble ₹.
+
+## Real phone shows "Can't reach the server"
+The server address is compiled into the app. `npm run android:dev` defaults to `http://10.0.2.2:8000`, which exists **only inside the emulator**. A real phone must use your PC's Wi-Fi address.
+
+**Fastest check (30 seconds):** on the phone's browser open `http://<PC-IP>:8000/health`. You should see `{"status":"ok"}`.
+* Page does not load → network problem (steps 1-3 below).
+* Page loads → the app has the wrong address, or CORS/cleartext is blocking it (steps 4-5).
+
+1. **Start the API for the network:** `uvicorn app.main:app --host 0.0.0.0 --reload` (plain `--reload` only listens on the PC itself).
+2. **Same Wi-Fi:** phone and PC on the same network (not guest Wi-Fi, not mobile data). Some routers block device-to-device traffic ("AP/client isolation").
+3. **Windows Firewall:** set the Wi-Fi network profile to *Private*, or run once as Administrator:
+   `netsh advfirewall firewall add rule name="FinTrack API" dir=in action=allow protocol=TCP localport=8000`
+4. **CORS:** in `apps/api/.env` make sure `CORS_ORIGINS` contains `http://localhost` (dev builds identify as `http://localhost`). Restart uvicorn.
+5. **Rebuild with the right address (once)** and run from Android Studio again:
+   ```powershell
+   cd E:\fintrack\apps\web
+   npm run android:dev -- --lan                    # finds your PC's Wi-Fi IP automatically
+   npm run android:dev -- --api http://192.168.1.20:8000   # or type it yourself (see ipconfig)
+   ```
+   After this build you can change the address **without rebuilding**: on the login screen open **Server settings**, type the address, press **Test connection**, then **Save**. The test explains the most likely cause when it fails.
+
+Your PC's IP can change when you reconnect to Wi-Fi; if the app suddenly stops connecting, update it in Server settings.
+Release-style builds (`android:setup`) accept only `https://` addresses; plain http is blocked on purpose.
