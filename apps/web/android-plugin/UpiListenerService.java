@@ -1,6 +1,7 @@
 package app.fintrack.mobile;
 
 import android.app.Notification;
+import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -30,9 +31,16 @@ public class UpiListenerService extends NotificationListenerService {
         "com.snapwork.hdfc", "com.sbi.SBIFreedomPlus", "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile"
     ));
 
+    /** Real payment apps always; the adb shell only in debug builds (for emulator testing - never in a release build). */
+    private boolean isAllowed(String pkg) {
+        if (ALLOWED.contains(pkg)) return true;
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return debuggable && "com.android.shell".equals(pkg);
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (sbn == null || !ALLOWED.contains(sbn.getPackageName())) return;
+        if (sbn == null || !isAllowed(sbn.getPackageName())) return;
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return;
         Bundle x = n.extras;

@@ -14,6 +14,9 @@ class T {
     eq("otp", UpiParser.parse("OTP", "Your OTP is 483920. Rs 100 payment"), null, null);
     eq("phone-in-name", UpiParser.parse("Paid", "You paid Rs 80 to 9876543210 via UPI"), 80.0, null);
     eq("paytm", UpiParser.parse("Paytm", "Sent ₹60.5 to Chai Point from Paytm Bank"), 60.5, "Chai Point");
+    eq("emulator-test", UpiParser.parse("Payment successful", "You paid Rs 349 to Swiggy on 12 Oct"), 349.0, "Swiggy");
+    eq("emulator-decimals", UpiParser.parse("Payment successful", "You paid Rs 1250.50 to BigBasket"), 1250.5, "BigBasket");
+    eq("emulator-ampersand", UpiParser.parse("Payment successful", "You paid Rs 90 to Tea & Snacks Corner"), 90.0, "Tea & Snacks Corner");
     System.out.println(fail == 0 ? "ALL PARSER TESTS PASSED" : fail + " FAILED");
   }
 }

@@ -70,3 +70,24 @@ The FinTrack source contains no hard-coded drive paths (checked by `npm run andr
 4. Fix environment variables and emulator `.ini` files as shown.
 5. `npm run android:reset -- --sdk "E:\Android\Sdk"` then `npm run android:open`.
 6. In Android Studio: *File → Sync Project with Gradle Files*, then Run.
+
+## Testing UPI capture on the emulator (no payment apps needed)
+Real capture only reads notifications from GPay, PhonePe, Paytm, banking apps etc. For testing, **debug builds** (the ones Android Studio's Run button installs) also accept notifications posted from the adb shell. Release builds do not.
+
+1. Create a Pixel 9 emulator (any API 33+ image works) and Run FinTrack from Android Studio. Log in once so the app has a session.
+2. Grant notification access: on the emulator open **Settings → Notifications → Device & app notifications** (or Settings → Apps → Special app access → Notification read, reply & control) and switch **FinTrack** on. You can also use the button in the app: **More → UPI auto-capture → Turn on in Android settings**.
+   If the switch is greyed out ("restricted setting"): Settings → Apps → FinTrack → ⋮ menu → **Allow restricted settings**, then try again.
+3. Post a fake payment from your PC (emulator running, `ANDROID_HOME` set):
+   ```powershell
+   cd E:\fintrack\apps\web
+   npm run android:fakepay                          # Rs 349 to Swiggy
+   npm run android:fakepay -- 1250.5 BigBasket      # custom amount and merchant
+   ```
+   A "Payment successful" notification appears in the emulator's shade.
+4. In FinTrack open **More → Settings → UPI auto-capture**: it should say "1 waiting to upload". Press **Upload now** (or wait about a minute with the app open).
+5. Open **Spends**: you should see Swiggy as **Food**, payment method UPI, with the small phone icon. Merchant "BigBasket" becomes **Groceries**, "Uber" becomes **Transport**.
+6. Open the PC web version: the same spend appears after a refresh or within a minute.
+
+Things to try: an incoming-money text (`adb shell cmd notification post -S bigtext -t Money tagx 'You received Rs 500 from Rahul'`) must be **ignored**; a message containing a phone number or UPI ID must not appear in the saved note. Run the same notification twice: only one spend should be created.
+
+If nothing appears: confirm notification access is on, check `adb devices` shows the emulator, and make sure the build is a debug build (installed from Android Studio, not a release APK). Use plain `Rs` rather than the ₹ sign in custom adb text, because Windows terminals often garble ₹.

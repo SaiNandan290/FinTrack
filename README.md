@@ -50,5 +50,5 @@ On the phone: Settings → UPI auto-capture → turn on notification access for 
 * Free API tiers sleep when idle; the first request after a pause is slow and the 1st-of-month job may not fire. The app also runs the rollover on first visit of each month, so nothing is missed.
 
 ## Verified vs not verified
-Verified in the build environment: 22 backend tests pass; web app type-checks and builds; the ML scripts run end-to-end on a synthetic file; the UPI parser passes its 9 unit tests; the API was exercised over HTTP with 1,151 imported rows.
+Verified in the build environment: 22 backend tests pass; web app type-checks and builds; the ML scripts run end-to-end on a synthetic file; the UPI parser passes its 12 unit tests; the API was exercised over HTTP with 1,151 imported rows.
 **Not verified:** the Android build (no Android SDK available), the UI in a real browser (no screenshots taken), live Gemini/Groq calls (no keys; model names and free-tier limits change, so check `GEMINI_MODEL` / `GROQ_MODEL`), cloud deployment, SMTP delivery, and anything on the real Kaggle dataset. See `docs/EVALUATION.md`.
