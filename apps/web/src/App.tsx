@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import { MonthProvider, ToastProvider, useToast } from "./components/ui";
-import { flushQueue, hasSession, onAuthChange } from "./lib/api";
+import { flushQueue, hasSession, onAuthChange, onServerChange } from "./lib/api";
 import { watchUpi } from "./lib/upi";
 import Auth from "./pages/Auth";
 import Chat from "./pages/Chat";
@@ -23,8 +23,9 @@ function Background() {
     const flush = () => flushQueue().then((n) => { if (n) { toast(`${n} offline change${n > 1 ? "s" : ""} synced`); qc.invalidateQueries(); } });
     flush();
     window.addEventListener("online", flush);
+    const stopServer = onServerChange((u) => { toast(`Reconnected to the server at ${u}`, "info"); qc.invalidateQueries(); });
     const stopUpi = watchUpi((n) => { toast(`${n} UPI payment${n > 1 ? "s" : ""} logged`, "info"); qc.invalidateQueries(); });
-    return () => { window.removeEventListener("online", flush); stopUpi(); };
+    return () => { window.removeEventListener("online", flush); stopUpi(); stopServer(); };
   }, [qc, toast]);
   return null;
 }

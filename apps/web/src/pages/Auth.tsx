@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, ApiError, getApiUrl, setApiUrl, setTokens, testServer } from "../lib/api";
+import { api, ApiError, candidateUrls, getApiUrl, probeAll, setApiUrl, setTokens, testServer } from "../lib/api";
 import { Btn, Field, Input } from "../components/ui";
 import { isNative } from "../lib/upi";
 
@@ -12,6 +12,7 @@ export default function Auth() {
   const [server, setServer] = useState(getApiUrl());
   const [serverMsg, setServerMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [showServer, setShowServer] = useState(false);
+  const [tried, setTried] = useState<{ url: string; ok: boolean }[]>([]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,10 +47,24 @@ export default function Auth() {
           <div className="mt-3 space-y-2">
             <Input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://your-api.example.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Server address" />
             <div className="flex gap-2">
-              <Btn type="button" variant="soft" className="!py-2" onClick={async () => { setServerMsg({ ok: true, message: "Testing…" }); setServerMsg(await testServer(server.trim().replace(/\/+$/, ""))); }}>Test connection</Btn>
+              <Btn type="button" variant="soft" className="!py-2" onClick={async () => {
+                setServerMsg({ ok: true, message: "Testing…" }); setTried([]);
+                const r = await testServer(server.trim().replace(/\/+$/, ""));
+                setServerMsg(r);
+                if (!r.ok) setTried(await probeAll([...new Set([server.trim().replace(/\/+$/, ""), ...candidateUrls()])]));
+              }}>Test connection</Btn>
               <Btn type="button" variant="soft" className="!py-2" onClick={() => { setApiUrl(server); setServer(getApiUrl()); setServerMsg({ ok: true, message: `Saved. Using ${getApiUrl()}` }); }}>Save</Btn>
             </div>
             {serverMsg && <p className={`text-xs ${serverMsg.ok ? "text-low" : "text-high"}`}>{serverMsg.message}</p>}
+            {tried.length > 0 && (
+              <ul className="text-xs space-y-1">
+                <li className="text-muted">Addresses tried:</li>
+                {tried.map((t) => (
+                  <li key={t.url} className="flex items-center justify-between gap-2"><span className={t.ok ? "text-low" : "text-muted"}>{t.ok ? "✓" : "✗"} {t.url}</span>
+                    {t.ok && <button type="button" className="underline text-brand" onClick={() => { setApiUrl(t.url); setServer(getApiUrl()); setServerMsg({ ok: true, message: `Using ${t.url}` }); setTried([]); }}>Use this</button>}</li>
+                ))}
+              </ul>
+            )}
             {isNative && <p className="text-xs text-muted">On a phone, use your PC's Wi-Fi address, e.g. http://192.168.1.20:8000 (development build) or an https:// address.</p>}
           </div>
         </details>

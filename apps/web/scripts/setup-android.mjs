@@ -29,8 +29,14 @@ if (wantLan) {
   lan = best.address;
   console.log(`Using ${lan}. Wrong one? Pass the right address yourself: --api http://<address>:8000  (or use --usb)`);
 }
-const api = usb ? "http://localhost:8000" : lan ? `http://${lan}:8000` : apiIdx >= 0 ? args[apiIdx + 1] : process.env.VITE_API_URL || (dev ? "http://10.0.2.2:8000" : "");
-
+const TARGET_FILE = ".android-target.json"; // remembers the last address you built with (git-ignored)
+const saved = (() => { try { return JSON.parse(fs.readFileSync(TARGET_FILE, "utf8")).api || ""; } catch { return ""; } })();
+let api = usb ? "http://localhost:8000" : lan ? `http://${lan}:8000` : apiIdx >= 0 ? args[apiIdx + 1] : process.env.VITE_API_URL || "";
+let how = api ? "from the options you gave" : "";
+if (!api && dev) {
+  if (saved) { api = saved; how = "REUSED from your last build (.android-target.json)"; }
+  else { api = "http://10.0.2.2:8000"; how = "DEFAULT - works on the EMULATOR ONLY. For a real phone use --lan or --usb"; }
+}
 if (!api) {
   console.error("\nMissing API address. Example:\n  npm run android:setup -- --api https://your-api.example.com\n");
   process.exit(1);
@@ -43,7 +49,8 @@ if (!dev && !api.startsWith("https://")) {
 const env = { ...process.env, VITE_API_URL: api, CAP_DEV: dev ? "1" : "" };
 const run = (cmd) => { console.log(`\n> ${cmd}`); execSync(cmd, { stdio: "inherit", env }); };
 
-console.log(`API address baked into this build: ${api}${dev ? "  (DEV MODE: cleartext http allowed)" : ""}`);
+console.log(`API address baked into this build: ${api}  [${how}]${dev ? "  (DEV MODE: cleartext http allowed)" : ""}`);
+if (dev && how.startsWith("from")) fs.writeFileSync(TARGET_FILE, JSON.stringify({ api }) + "\n");
 run("npm run build");
 if (clean && fs.existsSync("android")) {
   console.log("Removing old android/ folder (close Android Studio first if this fails)...");

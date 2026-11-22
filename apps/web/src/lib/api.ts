@@ -7,6 +7,42 @@ const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue", api: 
 export const getApiUrl = () => (localStorage.getItem(K.api) || DEFAULT_API_URL).replace(/\/+$/, "");
 export const setApiUrl = (u: string) => { const v = u.trim().replace(/\/+$/, ""); v && v !== DEFAULT_API_URL ? localStorage.setItem(K.api, v) : localStorage.removeItem(K.api); };
 
+// ---- address memory + automatic recovery (IP changed, USB forwarding restored, emulator, ...)
+const HIST = "ft_api_history";
+const strip = (u: string) => u.trim().replace(/\/+$/, "");
+const readHist = (): string[] => { try { return JSON.parse(localStorage.getItem(HIST) || "[]"); } catch { return []; } };
+const remember = (url: string) => localStorage.setItem(HIST, JSON.stringify([url, ...readHist().filter((x) => x !== url)].slice(0, 6)));
+const serverListeners = new Set<(url: string) => void>();
+export const onServerChange = (fn: (url: string) => void) => { serverListeners.add(fn); return () => { serverListeners.delete(fn); }; };
+
+async function probe(url: string, ms = 2500): Promise<boolean> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { return (await fetch(`${url}/health`, { signal: ctl.signal })).ok; } catch { return false; } finally { clearTimeout(t); }
+}
+/** Addresses worth trying: the current one, ones that worked before, USB (localhost) and the emulator alias. */
+export function candidateUrls(): string[] {
+  const https = location.protocol === "https:";
+  const all = [getApiUrl(), ...readHist(), "http://localhost:8000", "http://10.0.2.2:8000"].map(strip);
+  return [...new Set(all)].filter((u) => !(https && u.startsWith("http://"))); // http is blocked from an https page
+}
+export async function probeAll(urls = candidateUrls()): Promise<{ url: string; ok: boolean }[]> {
+  return Promise.all(urls.map(async (url) => ({ url, ok: await probe(url) })));
+}
+let recovering: Promise<string | null> | null = null;
+let lastRecoveryFail = 0;
+async function recover(): Promise<string | null> {
+  if (Date.now() - lastRecoveryFail < 15_000) return null;
+  recovering ??= (async () => {
+    const hit = (await probeAll()).find((r) => r.ok);
+    if (!hit) { lastRecoveryFail = Date.now(); return null; }
+    if (hit.url !== getApiUrl()) { setApiUrl(hit.url); serverListeners.forEach((f) => f(hit.url)); }
+    remember(hit.url);
+    return hit.url;
+  })().finally(() => { recovering = null; });
+  return recovering;
+}
+
 /** Calls GET /health and explains the most common reasons for failure. */
 export async function testServer(url = getApiUrl()): Promise<{ ok: boolean; message: string }> {
   const ctl = new AbortController();
@@ -14,6 +50,7 @@ export async function testServer(url = getApiUrl()): Promise<{ ok: boolean; mess
   try {
     const r = await fetch(`${url}/health`, { signal: ctl.signal });
     if (!r.ok) return { ok: false, message: `The server answered with HTTP ${r.status}. Is this the FinTrack API address?` };
+    remember(url);
     return { ok: true, message: "Connected to the FinTrack server." };
   } catch (e) {
     const blocked = url.startsWith("http://") && location.protocol === "https:";
@@ -50,12 +87,22 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
-async function raw(method: string, path: string, body?: unknown, form?: FormData, retry = true): Promise<Response> {
+const seen = new Set<string>();
+async function raw(method: string, path: string, body?: unknown, form?: FormData, retry = true, recovered = false): Promise<Response> {
   const headers: Record<string, string> = {};
   const at = localStorage.getItem(K.access);
   if (at) headers.Authorization = `Bearer ${at}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`${getApiUrl()}${path}`, { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+  let res: Response;
+  try {
+    res = await fetch(`${getApiUrl()}${path}`, { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+  } catch (e) {
+    // network failure: look for a working address once (and retry the request there) before giving up
+    if (e instanceof TypeError && !recovered && (await recover())) return raw(method, path, body, form, retry, true);
+    throw e;
+  }
+  const cur = getApiUrl();
+  if (!seen.has(cur) && res.status < 500) { seen.add(cur); remember(cur); }
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
     if (await refresh()) return raw(method, path, body, form, false);
     logout();

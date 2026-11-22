@@ -29,6 +29,7 @@ else if (cands.length && !cands.some((c) => !c.virtual)) console.log("  Only vir
 else if (!reachableAny) console.log("  The API answers on 127.0.0.1 but not on the network address: it was started WITHOUT --host 0.0.0.0.\n  Stop it (Ctrl+C) and run:  uvicorn app.main:app --host 0.0.0.0 --reload");
 else {
   const best = cands.find((c) => !c.virtual);
+  console.log(`  >>> Type this in the app (login screen > Server settings): http://${best.address}:${PORT}   <<<  (your IP can change after reconnecting to Wi-Fi - run this check again)\n`);
   console.log(`  The API is reachable on this PC's network address. If the phone still times out, the block is outside the API:
    a) Windows Firewall (most common). In PowerShell as Administrator:
         netsh advfirewall firewall add rule name="FinTrack API" dir=in action=allow protocol=TCP localport=${PORT}

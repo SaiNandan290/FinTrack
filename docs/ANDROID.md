@@ -156,3 +156,17 @@ set the Wi-Fi network to *Private*, and make sure the phone and PC share the sam
 | Log: **Captured**, "Waiting to upload" > 0 | capture works; upload has not happened | open the app and wait a minute or press **Upload now**; if it errors, fix the server address (login screen → Server settings) |
 
 Privacy note: the log stores only the app package name, a time and a result code, never notification text. In **debug** builds the listener also glances at notifications from non-listed apps to spot payment-looking ones, and records just their package name; release builds never look inside non-listed apps.
+
+## "It worked before, now the phone can't reach the server"
+Something about the address or the network changed. In order of likelihood:
+
+1. **Your PC's IP changed.** Home routers hand out new addresses after a reconnect or reboot. Run `npm run android:netcheck`: it prints the line *"Type this in the app: http://<address>:8000"*. Enter it in the app (login screen → **Server settings** → **Test connection** → **Save**). No rebuild needed.
+2. **Windows reset the Wi-Fi to Public** after reconnecting. Set it back to *Private* (Settings → Network & internet → Wi-Fi → your network).
+3. **A rebuild used the emulator address.** Earlier versions of `android:dev` silently baked in `http://10.0.2.2:8000` when you gave no flag; that address only works inside the emulator. The script now reuses the address of your last build (stored in `apps/web/.android-target.json`) and prints how the address was chosen (`[from the options you gave]`, `[REUSED ...]` or `[DEFAULT - EMULATOR ONLY]`). Rebuild with `--lan`, `--usb` or `--api http://...` and read that line.
+4. **USB forwarding was lost** (cable replug, adb restart, phone reboot): run `npm run android:usb` again.
+5. **The API stopped or restarted without `--host 0.0.0.0`**: `npm run android:netcheck` shows it.
+6. The phone switched to mobile data or another Wi-Fi.
+
+**What the app does by itself:** if a request fails, the app tries the current address, addresses that worked before, `http://localhost:8000` (USB) and `http://10.0.2.2:8000` (emulator), switches to the first that answers, retries the request, and shows "Reconnected to the server at ...". It **cannot discover a brand-new PC IP**, so after an IP change you still need to enter the new address once (step 1). The login screen's **Test connection** lists every address it tried with ✓/✗ and a **Use this** button for a working one.
+
+Tip: a USB connection (`--usb`) never changes address, so it is the most stable way to test.

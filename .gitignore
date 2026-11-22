@@ -12,3 +12,4 @@ ml/reports/
 ml/data/*.csv
 .pytest_cache/
 *.joblib
+apps/web/.android-target.json
