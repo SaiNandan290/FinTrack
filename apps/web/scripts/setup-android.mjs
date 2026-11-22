@@ -1,14 +1,15 @@
 // Cross-platform Android setup (Windows / macOS / Linux). Run from apps/web:
 //   npm run android:setup -- --api https://your-api.example.com      (production-style: https API)
 //   npm run android:dev                                               (emulator + local API over http, development only)
+//   npm run android:dev -- --usb                                      (phone on USB cable: no Wi-Fi/firewall needed; then run npm run android:usb)
 //   npm run android:dev -- --lan                                      (real phone on the same Wi-Fi: uses this PC's Wi-Fi IP automatically)
 //   npm run android:dev -- --api http://192.168.1.20:8000             (same, but you type the address)
 // Android SDK on another drive (e.g. E:):  add  --sdk "E:\Android\Sdk"   (or set the ANDROID_HOME environment variable)
 import { execSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lanCandidates } from "./net.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
@@ -16,16 +17,19 @@ const args = process.argv.slice(2);
 const dev = args.includes("--dev");
 const clean = args.includes("--clean"); // delete android/ (stale caches / old paths) and regenerate it
 const apiIdx = args.indexOf("--api");
-function lanIp() {
-  const all = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
-  return all.find((a) => a.startsWith("192.168.")) || all.find((a) => a.startsWith("10.")) || all.find((a) => /^172\.(1[6-9]|2\d|3[01])\./.test(a));
+const wantLan = args.includes("--lan");
+const usb = args.includes("--usb"); // phone connected by USB: reaches the PC's API through `adb reverse`
+let lan = null;
+if (wantLan) {
+  const cands = lanCandidates();
+  console.log("Network adapters found (best first):");
+  cands.forEach((c, i) => console.log(`  ${i === 0 ? ">" : " "} ${c.address}  "${c.name}"${c.virtual ? "  (virtual)" : ""}`));
+  const best = cands.find((c) => !c.virtual);
+  if (!best) { console.error("\nNo real Wi-Fi/Ethernet adapter found. Use USB instead: npm run android:dev -- --usb\n"); process.exit(1); }
+  lan = best.address;
+  console.log(`Using ${lan}. Wrong one? Pass the right address yourself: --api http://<address>:8000  (or use --usb)`);
 }
-const lan = args.includes("--lan") ? lanIp() : null;
-if (args.includes("--lan")) {
-  if (!lan) { console.error("\nCould not find this PC's Wi-Fi/LAN address. Run ipconfig and pass it: --api http://<ip>:8000\n"); process.exit(1); }
-  console.log(`Using this PC's LAN address ${lan}. If you have several adapters (VPN, WSL, VirtualBox) check it matches 'ipconfig' for your Wi-Fi.`);
-}
-const api = lan ? `http://${lan}:8000` : apiIdx >= 0 ? args[apiIdx + 1] : process.env.VITE_API_URL || (dev ? "http://10.0.2.2:8000" : "");
+const api = usb ? "http://localhost:8000" : lan ? `http://${lan}:8000` : apiIdx >= 0 ? args[apiIdx + 1] : process.env.VITE_API_URL || (dev ? "http://10.0.2.2:8000" : "");
 
 if (!api) {
   console.error("\nMissing API address. Example:\n  npm run android:setup -- --api https://your-api.example.com\n");
@@ -89,3 +93,4 @@ console.log(dev ? "Manifest: cleartext http ENABLED (dev only - do not ship this
 
 run("npx cap sync android");
 console.log("\nDone. Next: npx cap open android   (then press Run in Android Studio)");
+if (usb) console.log("USB mode: after the app is installed run `npm run android:usb` (and again after every reconnect) so the phone can reach this PC.");

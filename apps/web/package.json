@@ -13,7 +13,9 @@
     "android:open": "npx cap open android",
     "android:doctor": "node scripts/android-doctor.mjs",
     "android:reset": "node scripts/setup-android.mjs --dev --clean",
-    "android:fakepay": "node scripts/android-fakepay.mjs"
+    "android:fakepay": "node scripts/android-fakepay.mjs",
+    "android:netcheck": "node scripts/android-netcheck.mjs",
+    "android:usb": "node scripts/android-usb.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

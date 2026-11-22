@@ -114,3 +114,29 @@ The server address is compiled into the app. `npm run android:dev` defaults to `
 
 Your PC's IP can change when you reconnect to Wi-Fi; if the app suddenly stops connecting, update it in Server settings.
 Release-style builds (`android:setup`) accept only `https://` addresses; plain http is blocked on purpose.
+
+## Phone browser says "connection timed out"
+A timeout means packets never reach the PC (a refused connection would fail instantly). Run the checker on the PC while the API is running:
+```powershell
+cd E:\fintrack\apps\web
+npm run android:netcheck
+```
+It lists every network adapter with its address (virtual ones such as WSL, VirtualBox, Hyper-V and VPN are marked and ranked last), tries to connect to the API on each, and tells you which case you are in:
+
+| Checker says | Meaning | Fix |
+|---|---|---|
+| `127.0.0.1` FAIL | API not running | start it with `--host 0.0.0.0` |
+| `127.0.0.1` OK, network address FAIL | API started without `--host 0.0.0.0` | restart it with `--host 0.0.0.0` |
+| both OK, phone still times out | firewall, different Wi-Fi, router isolation, or wrong adapter | see below |
+
+For the last case: allow the port (PowerShell **as Administrator**)
+`netsh advfirewall firewall add rule name="FinTrack API" dir=in action=allow protocol=TCP localport=8000`,
+set the Wi-Fi network to *Private*, and make sure the phone and PC share the same Wi-Fi (the first three numbers of both IPs match, e.g. 192.168.1.x). Guest, college and office Wi-Fi often block phone-to-PC traffic. Try each non-virtual address from the checker in the phone's browser: `http://<address>:8000/health`.
+
+### The reliable fallback: USB (no Wi-Fi, firewall or IP involved)
+1. Plug the phone in with USB debugging on; `adb devices` should list it as `device`.
+2. `npm run android:usb` (runs `adb reverse tcp:8000 tcp:8000`). Repeat after every reconnect of the cable.
+3. Phone browser: `http://localhost:8000/health` should now show `{"status":"ok"}`.
+4. Build the app for it, or skip the rebuild:
+   * Rebuild: `npm run android:dev -- --usb`, then Run from Android Studio.
+   * No rebuild: in the app's login screen open **Server settings**, enter `http://localhost:8000`, **Test connection**, **Save**. (Works with the development builds made by `android:dev`.)
