@@ -3,9 +3,18 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, logout } from "../lib/api";
-import { isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess } from "../lib/upi";
+import { clearUpiLog, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
+const RESULT_LABEL: Record<string, string> = {
+  captured: "Captured - waiting to upload",
+  not_debit: "Ignored: looks like money received, a refund or a failed payment",
+  no_debit_word: "Ignored: no 'paid / debited / sent' wording",
+  no_amount: "Ignored: no ₹ amount found",
+  bad_amount: "Ignored: amount could not be read",
+  empty: "Ignored: empty notification",
+  unlisted_app: "This app is NOT on the allow-list but posted a payment-looking notification (see package name)",
+};
 const METRIC_LABEL: Record<string, string> = { accuracy: "Correct answers", hallucination_rate: "Invented numbers", groundedness: "Backed by your data", relevance: "On topic", refusal_accuracy: "Declined off-topic", median_latency_ms: "Median speed (ms)" };
 
 export default function Settings() {
@@ -14,12 +23,19 @@ export default function Settings() {
   const qc = useQueryClient();
   const toast = useToast();
   const [upi, setUpi] = useState({ granted: false, pending: 0 });
+  const [diag, setDiag] = useState<{ log: UpiLogEntry[]; connectedAt: number }>({ log: [], connectedAt: 0 });
   const [ev, setEv] = useState<EvalRes | null>(null);
   const [evBusy, setEvBusy] = useState(false);
   const [pw, setPw] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
-  useEffect(() => { if (isNative) Promise.all([upiAccess(), pendingUpiCount()]).then(([granted, pending]) => setUpi({ granted, pending })); }, []);
+  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics()]).then(([granted, pending, d]) => { setUpi({ granted, pending }); setDiag(d); });
+  useEffect(() => {
+    if (!isNative) return;
+    refreshUpi();
+    const t = setInterval(refreshUpi, 4000); // live view while this screen is open
+    return () => clearInterval(t);
+  }, []);
 
   async function runEval() {
     setEvBusy(true);
@@ -41,12 +57,30 @@ export default function Settings() {
       {isNative && (
         <Card className="space-y-3">
           <h2 className="font-display text-lg">UPI auto-capture</h2>
-          <p className="text-sm text-muted">FinTrack reads payment notifications on this phone, keeps only the amount, time and merchant name, and discards everything else (account numbers, UPI IDs, phone numbers, reference IDs) before anything leaves the device.</p>
-          <p className="text-sm">Notification access: <b className={upi.granted ? "text-low" : "text-high"}>{upi.granted ? "on" : "off"}</b> · {upi.pending} waiting to upload</p>
-          <div className="flex gap-2">
+          <p className="text-sm text-muted">Payments are read automatically in the background once notification access is on - even when FinTrack is closed. Only the amount, time and merchant name are kept; account numbers, UPI IDs, phone numbers and reference IDs are discarded on the phone. Captured payments are uploaded about once a minute while the app is open and every time you open it. "Upload now" just does it immediately.</p>
+          <ul className="text-sm space-y-1">
+            <li>Notification access: <b className={upi.granted ? "text-low" : "text-high"}>{upi.granted ? "on" : "off"}</b></li>
+            <li>Capture service: <b className={diag.connectedAt ? "text-low" : "text-high"}>{diag.connectedAt ? `running (connected ${new Date(diag.connectedAt).toLocaleString("en-IN")})` : "not connected yet"}</b>{!diag.connectedAt && upi.granted && <span className="text-muted"> - switch notification access off and on again for FinTrack</span>}</li>
+            <li>Waiting to upload: <b>{upi.pending}</b></li>
+          </ul>
+          <div className="flex flex-wrap gap-2">
             {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
-            <Btn variant="soft" onClick={async () => { const n = await syncUpi(); toast(`${n} payment${n === 1 ? "" : "s"} uploaded`); qc.invalidateQueries(); setUpi({ ...upi, pending: 0 }); }}>Upload now</Btn>
+            <Btn variant="soft" onClick={async () => { try { const n = await syncUpi(); toast(n ? `${n} payment${n === 1 ? "" : "s"} uploaded` : "Nothing waiting to upload", n ? "ok" : "info"); qc.invalidateQueries(); } catch (e) { toast(e instanceof ApiError ? e.message : "Upload failed - check the server address on the login screen", "err"); } refreshUpi(); }}>Upload now</Btn>
           </div>
+          <details>
+            <summary className="text-sm text-muted cursor-pointer">Capture log ({diag.log.length}) - why payments were captured or ignored</summary>
+            <div className="mt-2 space-y-2">
+              <p className="text-xs text-muted">Shows the app, the time and a result code only - never the notification text. In debug builds it also lists apps that are not on the allow-list but posted something that looks like a payment.</p>
+              {diag.log.length === 0 ? <p className="text-xs text-muted">Nothing yet. Make a payment, then watch this list.</p> : (
+                <ul className="text-xs space-y-1.5">
+                  {[...diag.log].reverse().map((e, i) => (
+                    <li key={i} className="rounded-xl bg-ink/50 p-2"><span className="text-muted">{new Date(e.ts).toLocaleTimeString("en-IN")} · {e.pkg}</span><br />{RESULT_LABEL[e.result] ?? e.result}</li>
+                  ))}
+                </ul>
+              )}
+              <Btn variant="ghost" className="!py-1.5" onClick={async () => { await clearUpiLog(); refreshUpi(); }}>Clear log</Btn>
+            </div>
+          </details>
         </Card>
       )}
 

@@ -44,6 +44,22 @@ public final class UpiParser {
         return new Parsed(amount, merchant);
     }
 
+    /** Why a notification was (not) captured. Returns only a short code - never any of the text. */
+    public static String explain(String title, String text) {
+        String all = ((title == null ? "" : title) + " " + (text == null ? "" : text)).trim();
+        if (all.isEmpty()) return "empty";
+        if (NOT_DEBIT.matcher(all).find()) return "not_debit";
+        if (!DEBIT.matcher(all).find()) return "no_debit_word";
+        if (!AMOUNT.matcher(all).find()) return "no_amount";
+        return parse(title, text) == null ? "bad_amount" : "ok";
+    }
+
+    /** True if the text contains a rupee amount (used only to flag unlisted payment apps in debug builds). */
+    public static boolean mentionsAmount(String title, String text) {
+        String all = (title == null ? "" : title) + " " + (text == null ? "" : text);
+        return AMOUNT.matcher(all).find();
+    }
+
     static String scrub(String s) {
         if (s == null) return null;
         String t = VPA.matcher(s).replaceAll(" ");

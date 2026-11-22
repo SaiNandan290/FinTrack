@@ -39,6 +39,20 @@ public class UpiQueuePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getDiagnostics(PluginCall call) {
+        JSArray arr = new JSArray();
+        org.json.JSONArray l = UpiStore.log(getContext());
+        for (int i = 0; i < l.length(); i++) arr.put(l.opt(i));
+        call.resolve(new JSObject().put("log", arr).put("connectedAt", UpiStore.connectedAt(getContext())));
+    }
+
+    @PluginMethod
+    public void clearLog(PluginCall call) {
+        UpiStore.clearLog(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
     public void clearPending(PluginCall call) {
         Set<String> ids = new HashSet<>();
         try {

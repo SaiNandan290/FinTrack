@@ -4,6 +4,7 @@ class T {
     boolean ok = (amt == null) ? p == null : (p != null && Math.abs(p.amount - amt) < 1e-9 && java.util.Objects.equals(p.merchant, m));
     if (!ok) { fail++; System.out.println("FAIL " + name + " -> " + (p == null ? "null" : p.amount + " / " + p.merchant)); }
   }
+  static void chk(String n, String got, String want) { if (!want.equals(got)) { fail++; System.out.println("FAIL " + n + " -> " + got); } }
   public static void main(String[] a) {
     eq("gpay", UpiParser.parse("Payment successful", "You paid ₹349.00 to Swiggy on 12 Oct"), 349.0, "Swiggy");
     eq("phonepe", UpiParser.parse("Paid ₹1,250", "Paid to BigBasket Ref 483920193812"), 1250.0, "BigBasket");
@@ -17,6 +18,12 @@ class T {
     eq("emulator-test", UpiParser.parse("Payment successful", "You paid Rs 349 to Swiggy on 12 Oct"), 349.0, "Swiggy");
     eq("emulator-decimals", UpiParser.parse("Payment successful", "You paid Rs 1250.50 to BigBasket"), 1250.5, "BigBasket");
     eq("emulator-ampersand", UpiParser.parse("Payment successful", "You paid Rs 90 to Tea & Snacks Corner"), 90.0, "Tea & Snacks Corner");
+    chk("explain-ok", UpiParser.explain("Payment successful", "You paid Rs 349 to Swiggy"), "ok");
+    chk("explain-received", UpiParser.explain("Money received", "You received Rs 500"), "not_debit");
+    chk("explain-no-word", UpiParser.explain("Offer", "Get Rs 50 off today"), "no_debit_word");
+    chk("explain-no-amount", UpiParser.explain("Payment", "You paid Swiggy"), "no_amount");
+    chk("explain-empty", UpiParser.explain(null, null), "empty");
+    if (!UpiParser.mentionsAmount("x", "Rs 20 off") || UpiParser.mentionsAmount("hi", "hello")) { fail++; System.out.println("FAIL mentionsAmount"); }
     System.out.println(fail == 0 ? "ALL PARSER TESTS PASSED" : fail + " FAILED");
   }
 }

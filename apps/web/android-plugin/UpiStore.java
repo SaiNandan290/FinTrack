@@ -16,9 +16,23 @@ final class UpiStore {
 
     private static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
-    static synchronized JSONArray list(Context c) {
-        try { return new JSONArray(prefs(c).getString(KEY, "[]")); } catch (JSONException e) { return new JSONArray(); }
+    private static JSONArray readArr(Context c, String key) {
+        try { return new JSONArray(prefs(c).getString(key, "[]")); } catch (JSONException e) { return new JSONArray(); }
     }
+
+    static synchronized JSONArray list(Context c) { return readArr(c, KEY); }
+
+    // ---- diagnostics: which app, when, and a result code. Never notification text.
+    static synchronized void addLog(Context c, String pkg, String result) {
+        JSONArray cur = readArr(c, "log"), next = new JSONArray();
+        for (int i = Math.max(0, cur.length() - 29); i < cur.length(); i++) next.put(cur.opt(i));
+        try { next.put(new JSONObject().put("ts", System.currentTimeMillis()).put("pkg", pkg).put("result", result)); } catch (JSONException ignored) { }
+        prefs(c).edit().putString("log", next.toString()).apply();
+    }
+    static synchronized JSONArray log(Context c) { return readArr(c, "log"); }
+    static synchronized void clearLog(Context c) { prefs(c).edit().remove("log").apply(); }
+    static void setConnected(Context c, long ts) { prefs(c).edit().putLong("connected_at", ts).apply(); }
+    static long connectedAt(Context c) { return prefs(c).getLong("connected_at", 0L); }
 
     static synchronized void add(Context c, JSONObject ev) {
         JSONArray cur = list(c);

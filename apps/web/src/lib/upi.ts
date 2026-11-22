@@ -9,7 +9,10 @@ interface UpiQueuePlugin {
   openAccessSettings(): Promise<void>;
   getPending(): Promise<{ events: UpiEvent[] }>;
   clearPending(o: { ids: string[] }): Promise<void>;
+  getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }>;
+  clearLog(): Promise<void>;
 }
+export interface UpiLogEntry { ts: number; pkg: string; result: string }
 const Native = registerPlugin<UpiQueuePlugin>("UpiQueue");
 export const isNative = Capacitor.isNativePlatform();
 
@@ -22,6 +25,12 @@ export async function pendingUpiCount(): Promise<number> {
   if (!isNative) return 0;
   try { return (await Native.getPending()).events.length; } catch { return 0; }
 }
+
+export async function upiDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }> {
+  if (!isNative) return { log: [], connectedAt: 0 };
+  try { return await Native.getDiagnostics(); } catch { return { log: [], connectedAt: 0 }; }
+}
+export const clearUpiLog = () => (isNative ? Native.clearLog().catch(() => {}) : Promise.resolve());
 
 /** Upload redacted events captured natively; clear them from the device queue only after the server accepted them. */
 export async function syncUpi(): Promise<number> {

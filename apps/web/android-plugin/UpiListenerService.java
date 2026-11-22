@@ -1,7 +1,9 @@
 package app.fintrack.mobile;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -31,27 +33,47 @@ public class UpiListenerService extends NotificationListenerService {
         "com.snapwork.hdfc", "com.sbi.SBIFreedomPlus", "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile"
     ));
 
+    private boolean isDebuggable() { return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
+
     /** Real payment apps always; the adb shell only in debug builds (for emulator testing - never in a release build). */
     private boolean isAllowed(String pkg) {
         if (ALLOWED.contains(pkg)) return true;
-        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        return debuggable && "com.android.shell".equals(pkg);
+        return isDebuggable() && "com.android.shell".equals(pkg);
+    }
+
+    @Override
+    public void onListenerConnected() { UpiStore.setConnected(getApplicationContext(), System.currentTimeMillis()); }
+
+    @Override
+    public void onListenerDisconnected() {
+        if (Build.VERSION.SDK_INT >= 24) requestRebind(new ComponentName(this, UpiListenerService.class));
     }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (sbn == null || !isAllowed(sbn.getPackageName())) return;
+        if (sbn == null) return;
+        String pkg = sbn.getPackageName();
+        if (pkg == null || pkg.equals(getPackageName())) return;
+        boolean allowed = isAllowed(pkg);
+        // Release builds never look inside notifications of apps that are not on the allow-list.
+        if (!allowed && !isDebuggable()) return;
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return;
         Bundle x = n.extras;
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence big = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
         CharSequence text = big != null ? big : x.getCharSequence(Notification.EXTRA_TEXT);
-        UpiParser.Parsed p = UpiParser.parse(title == null ? null : title.toString(), text == null ? null : text.toString());
-        if (p == null) return;
+        String t = title == null ? null : title.toString(), b = text == null ? null : text.toString();
+        if (!allowed) {
+            // debug builds only: note the PACKAGE NAME of unlisted apps that post payment-looking notifications, so it can be added
+            if (UpiParser.mentionsAmount(t, b)) UpiStore.addLog(getApplicationContext(), pkg, "unlisted_app");
+            return;
+        }
+        UpiParser.Parsed p = UpiParser.parse(t, b);
+        if (p == null) { UpiStore.addLog(getApplicationContext(), pkg, UpiParser.explain(t, b)); return; }
         try {
             // deterministic id => the same notification (e.g. re-posted/updated) never creates a second transaction
-            String seed = sbn.getPackageName() + "|" + sbn.getPostTime() + "|" + p.amount;
+            String seed = pkg + "|" + sbn.getPostTime() + "|" + p.amount;
             JSONObject ev = new JSONObject()
                 .put("id", UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString())
                 .put("amount", p.amount)
@@ -59,6 +81,7 @@ public class UpiListenerService extends NotificationListenerService {
                 .put("merchant", p.merchant == null ? JSONObject.NULL : p.merchant)
                 .put("mode", "UPI");
             UpiStore.add(getApplicationContext(), ev);
+            UpiStore.addLog(getApplicationContext(), pkg, "captured");
         } catch (JSONException ignored) { }
     }
 }

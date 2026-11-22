@@ -140,3 +140,19 @@ set the Wi-Fi network to *Private*, and make sure the phone and PC share the sam
 4. Build the app for it, or skip the rebuild:
    * Rebuild: `npm run android:dev -- --usb`, then Run from Android Studio.
    * No rebuild: in the app's login screen open **Server settings**, enter `http://localhost:8000`, **Test connection**, **Save**. (Works with the development builds made by `android:dev`.)
+
+## A real UPI payment was not captured
+**How it works:** reading is automatic and runs in the background (a notification listener). Uploading needs the app, because it uses your login: it happens about once a minute while FinTrack is open and whenever you open it. "Upload now" only forces it. Captured payments wait safely on the phone until then.
+
+**Find out where it got stuck** (rebuild and Run once so the app includes the capture log), then open **More → Settings → UPI auto-capture**. It updates live every few seconds.
+
+| What you see | Meaning | Fix |
+|---|---|---|
+| Notification access **off** | not granted | Turn on in Android settings; switch FinTrack on |
+| Access on, service **not connected yet** | Android has not started the listener (common after reinstalling from Android Studio) | switch notification access **off and on** for FinTrack |
+| Service running, **log empty** after a payment | the payment app posted no notification, or the phone's battery saver is stopping FinTrack | check the payment app has notifications enabled and the notification appears in the shade; set FinTrack battery to **Unrestricted** (Settings → Apps → FinTrack → Battery) and allow autostart (Xiaomi/Oppo/Vivo/Realme/Samsung) |
+| Log: **"NOT on the allow-list"** + a package name | your payment/bank app is not in `ALLOWED` | add that package name to `ALLOWED` in `UpiListenerService.java`, rebuild |
+| Log: **"Ignored: ..."** for an allowed app | the notification wording is not understood by the parser | note the wording (hide personal details) and extend the parser in `UpiParser.java`; tell me the wording and I will do it |
+| Log: **Captured**, "Waiting to upload" > 0 | capture works; upload has not happened | open the app and wait a minute or press **Upload now**; if it errors, fix the server address (login screen → Server settings) |
+
+Privacy note: the log stores only the app package name, a time and a result code, never notification text. In **debug** builds the listener also glances at notifications from non-listed apps to spot payment-looking ones, and records just their package name; release builds never look inside non-listed apps.
