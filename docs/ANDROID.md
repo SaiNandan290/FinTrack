@@ -183,3 +183,19 @@ Each row is **the app that showed the notification** (its package name, e.g. `co
 * A row for a shop or delivery app (Zepto, Swiggy, Amazon, ...) is just that app's own order/delivery notification containing a ₹ amount. It is not your payment and should stay unallowed.
 * Rows can appear for notifications that were already in the notification shade when you installed the app or switched notification access on, because Android hands those to a newly connected listener. The time shown is when FinTrack saw it, not when you paid.
 * What matters is whether the **UPI/bank app you paid from** (Google Pay, PhonePe, Paytm, your bank) appears at all after a payment. If it appears with "Captured" or "Ignored: ..." the pipeline works. If it never appears, that app did not post a notification for the payment (some apps do not post one for payments you make), or Android stopped FinTrack in the background.
+
+## The PC's IP address keeps changing
+Routers hand out addresses by DHCP, so your PC can get a new IP after a reboot or reconnect, and an app built with the old one stops connecting.
+
+**What the app does now (development builds from `android:dev`):**
+* When a saved LAN address stops answering, the app first tries addresses that worked before, USB (`localhost`) and the emulator alias, then **scans the phone's own Wi-Fi subnet** (about 250 addresses, port 8000, about 5 seconds) for the FinTrack API (`/health` returns `"app": "fintrack"`). If found, it switches, retries your request and shows "Reconnected to the server at ...".
+* Manual buttons: **Find my PC** on the login screen (Server settings) and under **More → Settings → Server**.
+* If a server answers but the app is not allowed to read it, the message says exactly that: add `http://localhost` to `CORS_ORIGINS` in `apps/api/.env`.
+* It only scans your phone's private Wi-Fi/USB-tether subnets, never cellular, and only probes the API port.
+
+**Limits:** the PC and phone must be on the same subnet (same Wi-Fi, not guest/isolated), the PC firewall must allow the port, and release builds (https only) cannot scan plain-http hosts.
+
+**Make it permanent (recommended):** give the PC a fixed address so it never changes.
+* Router: *DHCP reservation* / *address reservation* for your PC's MAC address, or
+* Windows: Settings → Network & internet → Wi-Fi → your network → IP assignment → Edit → Manual (pick an unused address in your router's range, e.g. 192.168.1.50, same gateway and subnet mask), or
+* use USB: `npm run android:usb` + `http://localhost:8000` never changes.

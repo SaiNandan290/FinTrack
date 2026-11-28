@@ -1,0 +1,19 @@
+// Single registration of the native plugin, shared by upi.ts and discover.ts.
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+export interface UpiLogEntry { ts: number; pkg: string; result: string }
+export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI" }
+export interface NativeApi {
+  isAccessGranted(): Promise<{ granted: boolean }>;
+  openAccessSettings(): Promise<void>;
+  getPending(): Promise<{ events: UpiEvent[] }>;
+  clearPending(o: { ids: string[] }): Promise<void>;
+  getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }>;
+  clearLog(): Promise<void>;
+  getAllowedApps(): Promise<{ apps: string[] }>;
+  allowApp(o: { pkg: string }): Promise<void>;
+  removeApp(o: { pkg: string }): Promise<void>;
+  getLocalAddresses(): Promise<{ addresses: { name: string; address: string }[] }>;
+}
+export const Native = registerPlugin<NativeApi>("UpiQueue");
+export const isNative = Capacitor.isNativePlatform();

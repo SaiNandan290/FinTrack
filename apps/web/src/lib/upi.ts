@@ -1,23 +1,11 @@
 // Bridge to the native Android plugin (apps/web/android-plugin). On web/desktop every call is a safe no-op.
-import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { api } from "./api";
+import type { UpiEvent, UpiLogEntry } from "./native";
 
-export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI" }
-interface UpiQueuePlugin {
-  isAccessGranted(): Promise<{ granted: boolean }>;
-  openAccessSettings(): Promise<void>;
-  getPending(): Promise<{ events: UpiEvent[] }>;
-  clearPending(o: { ids: string[] }): Promise<void>;
-  getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }>;
-  clearLog(): Promise<void>;
-  getAllowedApps(): Promise<{ apps: string[] }>;
-  allowApp(o: { pkg: string }): Promise<void>;
-  removeApp(o: { pkg: string }): Promise<void>;
-}
-export interface UpiLogEntry { ts: number; pkg: string; result: string }
-const Native = registerPlugin<UpiQueuePlugin>("UpiQueue");
-export const isNative = Capacitor.isNativePlatform();
+import { isNative, Native } from "./native";
+export { isNative };
+export type { UpiEvent, UpiLogEntry } from "./native";
 
 export async function upiAccess(): Promise<boolean> {
   if (!isNative) return false;

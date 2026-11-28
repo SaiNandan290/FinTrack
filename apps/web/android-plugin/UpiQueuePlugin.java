@@ -66,6 +66,26 @@ public class UpiQueuePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getLocalAddresses(PluginCall call) {
+        JSArray arr = new JSArray();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces();
+            while (en != null && en.hasMoreElements()) {
+                java.net.NetworkInterface ni = en.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> ad = ni.getInetAddresses();
+                while (ad.hasMoreElements()) {
+                    java.net.InetAddress a = ad.nextElement();
+                    if (a instanceof java.net.Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
+                        arr.put(new JSObject().put("name", ni.getName()).put("address", a.getHostAddress()));
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        call.resolve(new JSObject().put("addresses", arr));
+    }
+
+    @PluginMethod
     public void clearLog(PluginCall call) {
         UpiStore.clearLog(getContext());
         call.resolve();

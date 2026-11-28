@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Btn, Card, Input, useToast } from "../components/ui";
-import { api, ApiError, downloadExport, logout } from "../lib/api";
+import { api, ApiError, downloadExport, getApiUrl, logout, setApiUrl, testServer } from "../lib/api";
+import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { allowApp, allowedApps, clearUpiLog, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
@@ -29,6 +30,8 @@ export default function Settings() {
   const [ev, setEv] = useState<EvalRes | null>(null);
   const [evBusy, setEvBusy] = useState(false);
   const [pw, setPw] = useState("");
+  const [srv, setSrv] = useState<{ ok: boolean; message: string } | null>(null);
+  const [srvBusy, setSrvBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
 
   const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps()]).then(([granted, pending, d, a]) => { setUpi({ granted, pending }); setDiag(d); setApps(a); });
@@ -55,6 +58,18 @@ export default function Settings() {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={me.data?.email_notifications ?? false} onChange={async (e) => { await api.patch("/auth/me", { email_notifications: e.target.checked }); qc.invalidateQueries({ queryKey: ["me"] }); }} /> Email me when a new month's recurring payments are ready</label>
         <div className="flex flex-wrap gap-2"><Link to="/import"><Btn variant="soft">Import a file</Btn></Link><Btn variant="soft" onClick={() => logout()}>Log out</Btn></div>
       </Card>
+
+      {isNative && (
+        <Card className="space-y-3">
+          <h2 className="font-display text-lg">Server</h2>
+          <p className="text-sm text-muted">Using <b className="text-text break-all">{getApiUrl()}</b>. If your PC gets a new IP address the app searches your Wi-Fi for it automatically; you can also do it by hand.</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="soft" disabled={srvBusy} onClick={async () => { setSrvBusy(true); setSrv(await testServer()); setSrvBusy(false); }}>Test connection</Btn>
+            <Btn variant="soft" disabled={srvBusy} onClick={async () => { setSrvBusy(true); setSrv({ ok: true, message: "Scanning your Wi-Fi… (about 5 seconds)" }); const port = portOf(getApiUrl()); const d = await discoverServer(port); if (d.url) setApiUrl(d.url); setSrv({ ok: !!d.url, message: describeDiscovery(d, port) }); setSrvBusy(false); if (d.url) qc.invalidateQueries(); }}>Find my PC</Btn>
+          </div>
+          {srv && <p className={`text-xs ${srv.ok ? "text-low" : "text-high"}`}>{srv.message}</p>}
+        </Card>
+      )}
 
       {isNative && (
         <Card className="space-y-3">

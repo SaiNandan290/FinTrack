@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api, ApiError, candidateUrls, getApiUrl, probeAll, setApiUrl, setTokens, testServer } from "../lib/api";
 import { Btn, Field, Input } from "../components/ui";
-import { isNative } from "../lib/upi";
+import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
+import { isNative } from "../lib/native";
 
 export default function Auth() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -12,6 +13,7 @@ export default function Auth() {
   const [server, setServer] = useState(getApiUrl());
   const [serverMsg, setServerMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [showServer, setShowServer] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [tried, setTried] = useState<{ url: string; ok: boolean }[]>([]);
 
   async function submit(e: React.FormEvent) {
@@ -53,6 +55,13 @@ export default function Auth() {
                 setServerMsg(r);
                 if (!r.ok) setTried(await probeAll([...new Set([server.trim().replace(/\/+$/, ""), ...candidateUrls()])]));
               }}>Test connection</Btn>
+              {isNative && <Btn type="button" variant="soft" className="!py-2" disabled={finding} onClick={async () => {
+                setFinding(true); setTried([]); setServerMsg({ ok: true, message: "Scanning your Wi-Fi for the FinTrack server… (about 5 seconds)" });
+                const port = portOf(server || getApiUrl());
+                const d = await discoverServer(port);
+                if (d.url) { setApiUrl(d.url); setServer(getApiUrl()); }
+                setServerMsg({ ok: !!d.url, message: describeDiscovery(d, port) }); setFinding(false);
+              }}>{finding ? "Scanning…" : "Find my PC"}</Btn>}
               <Btn type="button" variant="soft" className="!py-2" onClick={() => { setApiUrl(server); setServer(getApiUrl()); setServerMsg({ ok: true, message: `Saved. Using ${getApiUrl()}` }); }}>Save</Btn>
             </div>
             {serverMsg && <p className={`text-xs ${serverMsg.ok ? "text-low" : "text-high"}`}>{serverMsg.message}</p>}

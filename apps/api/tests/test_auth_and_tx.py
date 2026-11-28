@@ -99,4 +99,4 @@ def test_account_export_and_delete(client, auth):
 def test_error_handling_never_leaks(client, auth):
     assert client.get("/transactions", params={"month": "2024-99"}, headers=auth).status_code == 422
     r = client.get("/health")
-    assert r.json() == {"status": "ok"} and r.headers["x-content-type-options"] == "nosniff"
+    assert r.json() == {"status": "ok", "app": "fintrack"} and r.headers["x-content-type-options"] == "nosniff"

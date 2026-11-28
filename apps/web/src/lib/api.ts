@@ -1,6 +1,8 @@
 // API client: bearer auth with silent refresh, plus an offline write queue for transaction mutations.
 // Token storage: localStorage (works for web + Capacitor WebView). See docs/SECURITY.md for the trade-off vs httpOnly cookies.
 export const DEFAULT_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000").replace(/\/+$/, "");
+import { discoverServer, isPrivateLanUrl, portOf } from "./discover";
+import { isNative } from "./native";
 const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue", api: "ft_api_url" };
 
 /** The build-time address can be overridden inside the app (login screen -> Server settings), so a phone needs no rebuild. */
@@ -31,11 +33,21 @@ export async function probeAll(urls = candidateUrls()): Promise<{ url: string; o
 }
 let recovering: Promise<string | null> | null = null;
 let lastRecoveryFail = 0;
+let lastScan = 0;
 async function recover(): Promise<string | null> {
   if (Date.now() - lastRecoveryFail < 15_000) return null;
   recovering ??= (async () => {
     const hit = (await probeAll()).find((r) => r.ok);
-    if (!hit) { lastRecoveryFail = Date.now(); return null; }
+    if (!hit) {
+      lastRecoveryFail = Date.now();
+      // saved address is a LAN IP that no longer answers (PC got a new IP): scan the phone's subnet for the API
+      if (isNative && isPrivateLanUrl(getApiUrl()) && Date.now() - lastScan > 60_000) {
+        lastScan = Date.now();
+        const d = await discoverServer(portOf(getApiUrl()));
+        if (d.url) { setApiUrl(d.url); remember(d.url); serverListeners.forEach((f) => f(d.url!)); return d.url; }
+      }
+      return null;
+    }
     if (hit.url !== getApiUrl()) { setApiUrl(hit.url); serverListeners.forEach((f) => f(hit.url)); }
     remember(hit.url);
     return hit.url;

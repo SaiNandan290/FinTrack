@@ -83,7 +83,7 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 @app.get("/health", tags=["meta"])
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "app": "fintrack"}
 
 
 for r in (auth, transactions, imports, plan, analytics, upi, chat, account):
