@@ -9,7 +9,7 @@ from ..models import Transaction, User
 from ..security import hash_password
 from ..services import importer as imp
 from ..services.categorizer import categorize
-from ..services.priority import normalize_category, resolve_priority, user_rules
+from ..services.priority import MISC, normalize_category, resolve_priority, user_rules
 
 
 def main():
@@ -29,7 +29,7 @@ def main():
         db.commit()
         rules = user_rules(db, user.id)
         for r in recs:
-            cat = normalize_category(r["category"] or categorize(r["description"]) or "Uncategorized")
+            cat = normalize_category(r["category"] or categorize(r["description"]) or MISC)
             db.add(Transaction(user_id=user.id, kind=r["kind"], amount=r["amount"], category=cat, payment_method=r["payment_method"],
                                priority=resolve_priority(cat, rules), description=r["description"], date=r["date"], source="import"))
         db.commit()

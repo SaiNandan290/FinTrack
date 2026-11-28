@@ -19,7 +19,12 @@ public final class UpiParser {
     private static final Pattern AMOUNT = Pattern.compile("(?:₹|rs\\.?|inr)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern DEBIT = Pattern.compile("\\b(paid|debited|sent|payment of|transferred|spent|purchase)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOT_DEBIT = Pattern.compile("\\b(received|credited|refund(?:ed)?|requested|request|failed|declined|reversed|cashback|otp|pending|expires?)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MERCHANT = Pattern.compile("\\b(?:to|at)\\s+([A-Za-z0-9&'.\\- ]{2,50}?)(?=\\s+(?:on|via|using|from|ref|upi|successful|successfully|is|for)\\b|[.,;]|$)", Pattern.CASE_INSENSITIVE);
+    private static final String END = "(?=\\s+(?:on|via|using|from|ref|upi|successful|successfully|is|for)\\b|\\s*(?:₹|rs\\.?\\s*\\d|inr\\s*\\d)|[.,;]|$)";
+    // "paid to Rahul Kumar", "sent Rs 50 to Priya", "debited ... to Chai Point"
+    private static final Pattern MERCHANT = Pattern.compile("\\b(?:to|at)\\s+([A-Za-z0-9&'.\\- ]{2,50}?)" + END, Pattern.CASE_INSENSITIVE);
+    // "You paid Rahul Kumar ₹500" (name between the verb and the amount)
+    private static final Pattern NAME_BEFORE_AMOUNT = Pattern.compile("\\b(?:paid|sent|transferred)\\s+([A-Za-z][A-Za-z0-9&'.\\- ]{1,48}?)\\s*(?:₹|rs\\.?\\s*\\d|inr\\s*\\d)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern STOP = Pattern.compile("^(you|your|paid|pay|sent|send|transferred|payment|successful|successfully|upi|bank|debited|amount|money|rs|inr)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern VPA = Pattern.compile("[\\w.\\-]+@[\\w\\-]+");
     private static final Pattern DIGIT_RUN = Pattern.compile("\\d{4,}");
     private static final Pattern MASK = Pattern.compile("[xX*]{2,}\\s?\\d*");
@@ -41,6 +46,10 @@ public final class UpiParser {
             String cand = scrub(mm.group(1));
             if (cand != null) { merchant = cand; break; }
         }
+        if (merchant == null) {
+            Matcher nb = NAME_BEFORE_AMOUNT.matcher(all);
+            if (nb.find()) merchant = scrub(dropLeadingFiller(nb.group(1)));
+        }
         return new Parsed(amount, merchant);
     }
 
@@ -58,6 +67,16 @@ public final class UpiParser {
     public static boolean mentionsAmount(String title, String text) {
         String all = (title == null ? "" : title) + " " + (text == null ? "" : text);
         return AMOUNT.matcher(all).find();
+    }
+
+    /** "You paid Rahul Kumar" -> "Rahul Kumar"; "You paid" -> "". */
+    static String dropLeadingFiller(String s) {
+        String[] w = s.trim().split("\\s+");
+        int i = 0;
+        while (i < w.length && STOP.matcher(w[i]).matches()) i++;
+        StringBuilder b = new StringBuilder();
+        for (; i < w.length; i++) b.append(b.length() == 0 ? "" : " ").append(w[i]);
+        return b.toString();
     }
 
     static String scrub(String s) {

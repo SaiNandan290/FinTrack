@@ -6,7 +6,7 @@ from ..deps import audit, current_user
 from ..models import Transaction, User, utcnow
 from ..schemas import TxOut, UpiBatch
 from ..services.categorizer import categorize
-from ..services.priority import resolve_priority, user_rules
+from ..services.priority import MISC, resolve_priority, user_rules
 from ..services.upi import sanitize_merchant
 
 router = APIRouter(prefix="/upi", tags=["upi"])
@@ -24,7 +24,7 @@ def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Dep
                 out.append(existing)
             continue
         merchant = sanitize_merchant(ev.merchant)
-        cat = categorize(merchant) or "Uncategorized"
+        cat = categorize(merchant) or MISC  # payments to people / unknown merchants go to Miscellaneous
         t = Transaction(id=ev.id, user_id=user.id, kind="expense", amount=round(ev.amount, 2), category=cat,
                         payment_method="upi", priority=resolve_priority(cat, rules), description=merchant,
                         date=ev.timestamp.date(), source="upi", updated_at=utcnow())

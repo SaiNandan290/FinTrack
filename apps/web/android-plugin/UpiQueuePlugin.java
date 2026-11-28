@@ -47,6 +47,25 @@ public class UpiQueuePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getAllowedApps(PluginCall call) {
+        JSArray arr = new JSArray();
+        for (String p : UpiStore.extraApps(getContext())) arr.put(p);
+        call.resolve(new JSObject().put("apps", arr));
+    }
+
+    @PluginMethod
+    public void allowApp(PluginCall call) {
+        if (UpiStore.addApp(getContext(), call.getString("pkg"))) call.resolve();
+        else call.reject("That is not a valid Android package name (example: com.example.bank)");
+    }
+
+    @PluginMethod
+    public void removeApp(PluginCall call) {
+        UpiStore.removeApp(getContext(), call.getString("pkg"));
+        call.resolve();
+    }
+
+    @PluginMethod
     public void clearLog(PluginCall call) {
         UpiStore.clearLog(getContext());
         call.resolve();

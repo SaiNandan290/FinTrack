@@ -80,7 +80,7 @@ def execute(db: Session, user: User, name: str, args: dict) -> dict:
         return {"match_count": len(txs), "total_amount": round(sum(t.amount for t in txs), 2),
                 "transactions": [{"id": t.id, "date": t.date.isoformat(), "amount": t.amount, "category": t.category,
                                   "payment_method": t.payment_method, "priority": t.priority, "kind": t.kind,
-                                  "note": (t.description or "")[:60]} for t in txs[:limit]],
+                                  "note": "" if t.source == "upi" else (t.description or "")[:60]} for t in txs[:limit]],
                 "source_ids": _ids(txs, limit)}
     if name == "compare_months":
         a, b = _month(args.get("month_a")), _month(args.get("month_b"))

@@ -11,7 +11,7 @@ from ..models import CategoryPriority, Transaction, User, utcnow
 from ..schemas import ConfirmIn, SyncOut, TxIn, TxOut, TxPatch
 from ..services import analytics as an
 from ..services.categorizer import categorize
-from ..services.priority import normalize_category, resolve_priority, user_rules
+from ..services.priority import MISC, normalize_category, resolve_priority, user_rules
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -38,8 +38,8 @@ def _owned(db: Session, user: User, tx_id: str) -> Transaction:
 
 def _resolve_category(raw: str, description: str | None) -> str:
     cat = normalize_category(raw)
-    if cat == "Uncategorized" or raw.strip().lower() in ("uncategorized", "other"):
-        cat = categorize(description) or cat
+    if cat == MISC:  # nothing specific chosen: try the merchant/description rules, else Miscellaneous
+        cat = categorize(description) or MISC
     return cat
 
 

@@ -24,6 +24,12 @@ class T {
     chk("explain-no-amount", UpiParser.explain("Payment", "You paid Swiggy"), "no_amount");
     chk("explain-empty", UpiParser.explain(null, null), "empty");
     if (!UpiParser.mentionsAmount("x", "Rs 20 off") || UpiParser.mentionsAmount("hi", "hello")) { fail++; System.out.println("FAIL mentionsAmount"); }
+    eq("p2p-name-before-amount", UpiParser.parse("Payment successful", "You paid Rahul Kumar ₹500"), 500.0, "Rahul Kumar");
+    eq("p2p-to-then-amount", UpiParser.parse("Paid", "Paid to Rahul Kumar ₹500"), 500.0, "Rahul Kumar");
+    eq("p2p-sent", UpiParser.parse("Sent", "Sent Rs 250 to Priya S"), 250.0, "Priya S");
+    eq("amount-first", UpiParser.parse("Paid", "₹120 paid to Chai Point"), 120.0, "Chai Point");
+    eq("vpa-only", UpiParser.parse("Paid", "Paid ₹80 to 9876543210@ybl"), 80.0, null);
+    eq("bank-to-person", UpiParser.parse("Bank", "Rs 1,500.00 debited from A/c XX1234 to Rahul K on 12-10"), 1500.0, "Rahul K");
     System.out.println(fail == 0 ? "ALL PARSER TESTS PASSED" : fail + " FAILED");
   }
 }

@@ -6,6 +6,8 @@ import { useCategories } from "../lib/hooks";
 import { PAYMENT_METHODS, PRIORITIES, Priority, Tx, TxInput } from "../lib/types";
 import { Btn, Field, Input, Modal, Select, useToast } from "./ui";
 
+const COMMON = ["Groceries", "Rent", "Food", "Transport", "Utilities", "Medical", "Education", "Shopping", "Entertainment", "Subscriptions", "Travel", "Investments", "Insurance", "Miscellaneous"];
+
 export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -53,7 +55,7 @@ export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
         <Field label="Amount (₹)"><Input inputMode="decimal" type="number" min="0" step="0.01" autoFocus value={f.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" /></Field>
         <Field label="Category" hint={suggested && f.priority === "auto" ? `Priority will be ${suggested}` : undefined}>
           <Input list="cat-list" value={f.category} onChange={(e) => set("category", e.target.value)} placeholder="Groceries, Rent, Movies…" />
-          <datalist id="cat-list">{cats.data?.map((c) => <option key={c.category} value={c.category} />)}</datalist>
+          <datalist id="cat-list">{[...new Set([...(cats.data?.map((c) => c.category) ?? []), ...COMMON])].map((c) => <option key={c} value={c} />)}</datalist>
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Paid with"><Select value={f.payment_method} onChange={(e) => set("payment_method", e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</Select></Field>

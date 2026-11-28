@@ -124,3 +124,54 @@ def test_eval_scoring_catches_hallucinations():
     assert good["accuracy"] and good["grounded"] and not good["hallucinated"]
     assert bad["hallucinated"] and bad["ungrounded_numbers"] == [12345.0]
     assert llm_eval.extract_numbers("In 2026 you saved 12% over 3 months: ₹1,500.50") == [1500.5]
+
+
+def test_unknown_payees_go_to_miscellaneous(client, auth):
+    import uuid as _u
+    from datetime import date as _d
+
+    def ev(merchant):
+        return {"id": str(_u.uuid4()), "amount": 500.0, "timestamp": f"{_d.today().isoformat()}T10:00:00", "merchant": merchant, "mode": "UPI"}
+
+    out = client.post("/upi/ingest", json={"events": [ev("Rahul Kumar"), ev(None), ev("Swiggy"), ev("9876543210@ybl")]}, headers=auth).json()
+    cats = [t["category"] for t in out]
+    assert cats == ["Miscellaneous", "Miscellaneous", "Food", "Miscellaneous"]
+    assert out[0]["description"] == "Rahul Kumar" and out[0]["amount"] == 500.0 and out[3]["description"] is None
+    assert all(t["priority"] in ("medium", "high", "critical", "low") for t in out)
+    # chat tools must not leak payee names to the LLM provider
+    from app.services import chat_tools
+    from app.db import SessionLocal
+    from app.models import User
+    with SessionLocal() as db:
+        u = db.query(User).first()
+        res = chat_tools.execute(db, u, "search_transactions", {"text": "rahul"})
+    assert res["match_count"] == 1 and all(t["note"] == "" for t in res["transactions"])
+
+
+def test_blank_and_other_categories_become_miscellaneous(client, auth):
+    from datetime import date as _d
+    base = {"amount": 40, "payment_method": "cash", "date": _d.today().isoformat()}
+    for cat in ("Other", "uncategorized", "  misc "):
+        assert client.post("/transactions", json={**base, "category": cat}, headers=auth).json()["category"] == "Miscellaneous"
+    assert client.post("/transactions", json={**base, "category": "Other", "description": "Zomato dinner"}, headers=auth).json()["category"] == "Food"
+    csv = "Date,Amount,Note\n2024-05-01,99,mystery shop\n"
+    r = client.post("/import/preview", files={"file": ("a.csv", csv)}, headers=auth).json()
+    import json as _j
+    client.post("/import/commit", files={"file": ("a.csv", csv)}, data={"payload": _j.dumps({"mode": "transactions", "mapping": r["mapping"]})}, headers=auth)
+    got = client.get("/transactions", params={"month": "2024-05"}, headers=auth).json()
+    assert got[0]["category"] == "Miscellaneous"
+
+
+def test_old_labels_are_migrated(client, auth):
+    from app.db import SessionLocal
+    from app.main import migrate_misc_category
+    from app.models import Transaction, User
+    from datetime import date as _d
+    with SessionLocal() as db:
+        u = db.query(User).first()
+        db.add(Transaction(user_id=u.id, amount=5, category="Uncategorized", date=_d.today(), payment_method="upi"))
+        db.add(Transaction(user_id=u.id, amount=6, category="Food", date=_d.today(), payment_method="upi"))
+        db.commit()
+    assert migrate_misc_category() == 1 and migrate_misc_category() == 0
+    cats = sorted(t["category"] for t in client.get("/transactions", headers=auth).json())
+    assert cats == ["Food", "Miscellaneous"]

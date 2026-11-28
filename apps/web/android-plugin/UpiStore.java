@@ -31,6 +31,28 @@ final class UpiStore {
     }
     static synchronized JSONArray log(Context c) { return readArr(c, "log"); }
     static synchronized void clearLog(Context c) { prefs(c).edit().remove("log").apply(); }
+    // ---- apps the user chose to allow (in addition to the built-in list)
+    private static final java.util.regex.Pattern PKG = java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$");
+    static synchronized java.util.Set<String> extraApps(Context c) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        JSONArray a = readArr(c, "extra_apps");
+        for (int i = 0; i < a.length(); i++) { String v = a.optString(i, ""); if (!v.isEmpty()) out.add(v); }
+        return out;
+    }
+    static synchronized boolean addApp(Context c, String pkg) {
+        if (pkg == null) return false;
+        pkg = pkg.trim();
+        if (pkg.length() > 150 || !PKG.matcher(pkg).matches() || pkg.equals(c.getPackageName())) return false;
+        java.util.Set<String> cur = extraApps(c);
+        cur.add(pkg);
+        prefs(c).edit().putString("extra_apps", new JSONArray(cur).toString()).apply();
+        return true;
+    }
+    static synchronized void removeApp(Context c, String pkg) {
+        java.util.Set<String> cur = extraApps(c);
+        cur.remove(pkg);
+        prefs(c).edit().putString("extra_apps", new JSONArray(cur).toString()).apply();
+    }
     static void setConnected(Context c, long ts) { prefs(c).edit().putLong("connected_at", ts).apply(); }
     static long connectedAt(Context c) { return prefs(c).getLong("connected_at", 0L); }
 

@@ -10,7 +10,9 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import Base, SessionLocal, engine
-from .models import AppLog
+from sqlalchemy import func
+
+from .models import AppLog, Transaction, utcnow
 from .routers import account, analytics, auth, chat, imports, plan, transactions, upi
 from .services import scheduler
 
@@ -18,9 +20,19 @@ log = logging.getLogger("fintrack")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 
+def migrate_misc_category() -> int:
+    """Old rows labelled Uncategorized / Other / Misc become Miscellaneous (idempotent)."""
+    with SessionLocal() as db:
+        n = db.query(Transaction).filter(func.lower(Transaction.category).in_(["uncategorized", "uncategorised", "other", "others", "misc", "unknown", "general"])) \
+            .update({"category": "Miscellaneous", "updated_at": utcnow()}, synchronize_session=False)
+        db.commit()
+        return n
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
+    migrate_misc_category()
     scheduler.start()
     yield
     scheduler.stop()

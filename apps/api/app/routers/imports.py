@@ -11,7 +11,7 @@ from ..schemas import ImportCommit
 from ..services import importer as imp
 from ..services import llm
 from ..services.categorizer import categorize
-from ..services.priority import normalize_category, resolve_priority, user_rules
+from ..services.priority import MISC, normalize_category, resolve_priority, user_rules
 
 router = APIRouter(prefix="/import", tags=["import"])
 
@@ -86,7 +86,7 @@ async def commit(file: UploadFile = File(...), payload: str = Form(...), user: U
             existing.add((t.date, round(t.amount, 2), t.kind, t.category.lower(), (t.description or "").lower()))
     added = dupes = 0
     for r in recs:
-        cat = normalize_category(r["category"] or categorize(r["description"]) or "Uncategorized")
+        cat = normalize_category(r["category"] or categorize(r["description"]) or MISC)
         key = (r["date"], r["amount"], r["kind"], cat.lower(), (r["description"] or "").lower())
         if key in existing:
             dupes += 1

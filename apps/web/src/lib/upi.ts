@@ -11,6 +11,9 @@ interface UpiQueuePlugin {
   clearPending(o: { ids: string[] }): Promise<void>;
   getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }>;
   clearLog(): Promise<void>;
+  getAllowedApps(): Promise<{ apps: string[] }>;
+  allowApp(o: { pkg: string }): Promise<void>;
+  removeApp(o: { pkg: string }): Promise<void>;
 }
 export interface UpiLogEntry { ts: number; pkg: string; result: string }
 const Native = registerPlugin<UpiQueuePlugin>("UpiQueue");
@@ -30,6 +33,12 @@ export async function upiDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedA
   if (!isNative) return { log: [], connectedAt: 0 };
   try { return await Native.getDiagnostics(); } catch { return { log: [], connectedAt: 0 }; }
 }
+export async function allowedApps(): Promise<string[]> {
+  if (!isNative) return [];
+  try { return (await Native.getAllowedApps()).apps; } catch { return []; }
+}
+export const allowApp = (pkg: string) => Native.allowApp({ pkg });
+export const removeApp = (pkg: string) => Native.removeApp({ pkg });
 export const clearUpiLog = () => (isNative ? Native.clearLog().catch(() => {}) : Promise.resolve());
 
 /** Upload redacted events captured natively; clear them from the device queue only after the server accepted them. */

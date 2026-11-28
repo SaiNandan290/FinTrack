@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, logout } from "../lib/api";
-import { clearUpiLog, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
+import { allowApp, allowedApps, clearUpiLog, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
 const RESULT_LABEL: Record<string, string> = {
@@ -23,13 +23,15 @@ export default function Settings() {
   const qc = useQueryClient();
   const toast = useToast();
   const [upi, setUpi] = useState({ granted: false, pending: 0 });
+  const [apps, setApps] = useState<string[]>([]);
+  const [pkgInput, setPkgInput] = useState("");
   const [diag, setDiag] = useState<{ log: UpiLogEntry[]; connectedAt: number }>({ log: [], connectedAt: 0 });
   const [ev, setEv] = useState<EvalRes | null>(null);
   const [evBusy, setEvBusy] = useState(false);
   const [pw, setPw] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
-  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics()]).then(([granted, pending, d]) => { setUpi({ granted, pending }); setDiag(d); });
+  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps()]).then(([granted, pending, d, a]) => { setUpi({ granted, pending }); setDiag(d); setApps(a); });
   useEffect(() => {
     if (!isNative) return;
     refreshUpi();
@@ -67,6 +69,15 @@ export default function Settings() {
             {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
             <Btn variant="soft" onClick={async () => { try { const n = await syncUpi(); toast(n ? `${n} payment${n === 1 ? "" : "s"} uploaded` : "Nothing waiting to upload", n ? "ok" : "info"); qc.invalidateQueries(); } catch (e) { toast(e instanceof ApiError ? e.message : "Upload failed - check the server address on the login screen", "err"); } refreshUpi(); }}>Upload now</Btn>
           </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Payment apps FinTrack may read</p>
+            <p className="text-xs text-muted">Built in: Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED and some bank apps. If you use another UPI or banking app, add it here (its Android package name, for example com.example.bank). Debug builds list unknown apps in the capture log below with an "Allow this app" button.</p>
+            {apps.length > 0 && <ul className="text-xs space-y-1">{apps.map((a) => <li key={a} className="flex items-center justify-between rounded-xl bg-ink/50 px-2.5 py-1.5">{a}<button className="text-critical" onClick={async () => { await removeApp(a); refreshUpi(); }} aria-label={`Remove ${a}`}>Remove</button></li>)}</ul>}
+            <div className="flex gap-2">
+              <Input value={pkgInput} onChange={(e) => setPkgInput(e.target.value)} placeholder="com.example.bank" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Package name" />
+              <Btn variant="soft" disabled={!pkgInput.trim()} onClick={async () => { try { await allowApp(pkgInput.trim()); setPkgInput(""); toast("App added"); refreshUpi(); } catch (e) { toast(e instanceof Error ? e.message : "Invalid package name", "err"); } }}>Add</Btn>
+            </div>
+          </div>
           <details>
             <summary className="text-sm text-muted cursor-pointer">Capture log ({diag.log.length}) - why payments were captured or ignored</summary>
             <div className="mt-2 space-y-2">
@@ -74,7 +85,8 @@ export default function Settings() {
               {diag.log.length === 0 ? <p className="text-xs text-muted">Nothing yet. Make a payment, then watch this list.</p> : (
                 <ul className="text-xs space-y-1.5">
                   {[...diag.log].reverse().map((e, i) => (
-                    <li key={i} className="rounded-xl bg-ink/50 p-2"><span className="text-muted">{new Date(e.ts).toLocaleTimeString("en-IN")} · {e.pkg}</span><br />{RESULT_LABEL[e.result] ?? e.result}</li>
+                    <li key={i} className="rounded-xl bg-ink/50 p-2"><span className="text-muted">{new Date(e.ts).toLocaleTimeString("en-IN")} · {e.pkg}</span><br />{RESULT_LABEL[e.result] ?? e.result}
+                      {e.result === "unlisted_app" && !apps.includes(e.pkg) && <Btn variant="soft" className="!py-1 !px-2.5 !text-xs ml-2" onClick={async () => { try { await allowApp(e.pkg); toast("App allowed - make a payment to test"); refreshUpi(); } catch { toast("Could not allow this app", "err"); } }}>Allow this app</Btn>}</li>
                   ))}
                 </ul>
               )}

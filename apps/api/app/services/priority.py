@@ -44,10 +44,15 @@ CHECK_ORDER = ("critical", "low", "high", "medium")
 _ALL = {kw: p for p in PRIORITIES for kw in KEYWORDS[p]}
 
 
+MISC = "Miscellaneous"
+_MISC_ALIASES = {"", "uncategorized", "uncategorised", "other", "others", "misc", "miscellaneous", "unknown", "general"}
+
+
 def normalize_category(raw: str) -> str:
+    """Canonical category label. Blank / 'other' / 'uncategorized' all become the catch-all 'Miscellaneous'."""
     s = re.sub(r"\s+", " ", (raw or "").strip())[:60]
-    if not s:
-        return "Uncategorized"
+    if s.lower() in _MISC_ALIASES:
+        return MISC
     return s if (s.isupper() and len(s) <= 4) else string.capwords(s)
 
 

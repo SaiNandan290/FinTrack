@@ -170,3 +170,10 @@ Something about the address or the network changed. In order of likelihood:
 **What the app does by itself:** if a request fails, the app tries the current address, addresses that worked before, `http://localhost:8000` (USB) and `http://10.0.2.2:8000` (emulator), switches to the first that answers, retries the request, and shows "Reconnected to the server at ...". It **cannot discover a brand-new PC IP**, so after an IP change you still need to enter the new address once (step 1). The login screen's **Test connection** lists every address it tried with ✓/✗ and a **Use this** button for a working one.
 
 Tip: a USB connection (`--usb`) never changes address, so it is the most stable way to test.
+
+## Payments to people and the Miscellaneous category
+* **Which apps are read:** only the built-in payment/bank apps plus any you add yourself (**Settings → UPI auto-capture → Payment apps FinTrack may read**). If your payment app is not on that list, *none* of its payments are captured, whoever you pay. Debug builds show unknown apps in the capture log with an **Allow this app** button; otherwise type the package name.
+* **Who you paid does not matter:** payments to people and unknown merchants are captured like any other. The merchant list (Swiggy, Uber, BigBasket ...) only decides the *category*. Anything not recognised is filed under **Miscellaneous** (priority medium; you can change both).
+* The payee's name is kept as the transaction note (encrypted at rest) so you can recognise the payment; edit or clear it in **Spends**. UPI notes are never sent to the AI provider by the chatbot tools.
+* Older "Uncategorized" / "Other" spends are converted to Miscellaneous automatically when the API starts.
+* Wordings understood include "paid to NAME ₹X", "You paid NAME ₹X", "Sent Rs X to NAME", "₹X paid to NAME" and bank "debited ... to NAME". Incoming money, refunds, failed payments and OTP messages are ignored.

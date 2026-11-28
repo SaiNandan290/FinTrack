@@ -24,7 +24,7 @@ Web (PWA) + Android app sharing one React codebase and one FastAPI backend.
 cd apps/api && python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env            # add GEMINI_API_KEY for the AI chat (works offline without it)
-python -m pytest -q             # 26 tests
+python -m pytest -q             # 29 tests
 uvicorn app.main:app --reload   # http://localhost:8000/docs
 
 # Web

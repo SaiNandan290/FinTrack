@@ -37,7 +37,7 @@ public class UpiListenerService extends NotificationListenerService {
 
     /** Real payment apps always; the adb shell only in debug builds (for emulator testing - never in a release build). */
     private boolean isAllowed(String pkg) {
-        if (ALLOWED.contains(pkg)) return true;
+        if (ALLOWED.contains(pkg) || UpiStore.extraApps(getApplicationContext()).contains(pkg)) return true;
         return isDebuggable() && "com.android.shell".equals(pkg);
     }
 
