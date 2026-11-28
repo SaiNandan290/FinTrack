@@ -13,7 +13,7 @@ const RESULT_LABEL: Record<string, string> = {
   no_amount: "Ignored: no ₹ amount found",
   bad_amount: "Ignored: amount could not be read",
   empty: "Ignored: empty notification",
-  unlisted_app: "This app is NOT on the allow-list but posted a payment-looking notification (see package name)",
+  unlisted_app: "Not read: the app named above (the one that showed this notification - NOT who you paid) is not on your allowed list. Allow it only if it is the UPI/bank app you pay FROM. Shop and delivery apps (Zepto, Swiggy, Amazon...) only show order updates, so leave those out",
 };
 const METRIC_LABEL: Record<string, string> = { accuracy: "Correct answers", hallucination_rate: "Invented numbers", groundedness: "Backed by your data", relevance: "On topic", refusal_accuracy: "Declined off-topic", median_latency_ms: "Median speed (ms)" };
 

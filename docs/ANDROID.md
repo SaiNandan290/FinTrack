@@ -177,3 +177,9 @@ Tip: a USB connection (`--usb`) never changes address, so it is the most stable 
 * The payee's name is kept as the transaction note (encrypted at rest) so you can recognise the payment; edit or clear it in **Spends**. UPI notes are never sent to the AI provider by the chatbot tools.
 * Older "Uncategorized" / "Other" spends are converted to Miscellaneous automatically when the API starts.
 * Wordings understood include "paid to NAME ₹X", "You paid NAME ₹X", "Sent Rs X to NAME", "₹X paid to NAME" and bank "debited ... to NAME". Incoming money, refunds, failed payments and OTP messages are ignored.
+
+### Reading the capture log correctly
+Each row is **the app that showed the notification** (its package name, e.g. `com.zeptonow...`), the time FinTrack saw it, and a result. FinTrack never filters by *who you paid*: only by which **app** posted the notification, and then by whether the wording looks like an outgoing payment.
+* A row for a shop or delivery app (Zepto, Swiggy, Amazon, ...) is just that app's own order/delivery notification containing a ₹ amount. It is not your payment and should stay unallowed.
+* Rows can appear for notifications that were already in the notification shade when you installed the app or switched notification access on, because Android hands those to a newly connected listener. The time shown is when FinTrack saw it, not when you paid.
+* What matters is whether the **UPI/bank app you paid from** (Google Pay, PhonePe, Paytm, your bank) appears at all after a payment. If it appears with "Captured" or "Ignored: ..." the pipeline works. If it never appears, that app did not post a notification for the payment (some apps do not post one for payments you make), or Android stopped FinTrack in the background.
