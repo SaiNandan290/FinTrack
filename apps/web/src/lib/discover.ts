@@ -7,6 +7,7 @@ export interface Discovery {
   hits: string[];            // hosts that answered on the port at all
   corsBlocked: string | null; // a server answered but the app is not allowed to read it
   httpsBlocked: boolean;
+  phone: LocalAddr[];         // this phone's own addresses (cellular excluded)
 }
 export interface LocalAddr { name: string; address: string }
 
@@ -34,11 +35,12 @@ async function pool(items: string[], limit: number, fn: (x: string) => Promise<b
 const deviceAddresses = async (): Promise<LocalAddr[]> => (isNative ? (await Native.getLocalAddresses().catch(() => ({ addresses: [] }))).addresses : []);
 
 export async function discoverServer(port = 8000, getAddresses: () => Promise<LocalAddr[]> = deviceAddresses): Promise<Discovery> {
-  const out: Discovery = { url: null, subnets: [], hits: [], corsBlocked: null, httpsBlocked: false };
+  const out: Discovery = { url: null, subnets: [], hits: [], corsBlocked: null, httpsBlocked: false, phone: [] };
   if (location.protocol === "https:") { out.httpsBlocked = true; return out; } // http probes are blocked from an https page
   const mine = (await getAddresses()).filter((a) => PRIVATE.test(a.address) && !CELLULAR.test(a.name));
   const subnets = [...new Set(mine.map((a) => a.address.split(".").slice(0, 3).join(".")))];
   out.subnets = subnets;
+  out.phone = mine;
   const own = new Set(mine.map((a) => a.address));
   const hosts = subnets.flatMap((p) => Array.from({ length: 254 }, (_, k) => `${p}.${k + 1}`)).filter((h) => !own.has(h));
 
@@ -59,6 +61,7 @@ export function describeDiscovery(d: Discovery, port: number): string {
   if (d.httpsBlocked) return "This build only allows https:// servers, so it cannot scan your Wi-Fi. Rebuild with: npm run android:dev";
   if (!d.subnets.length) return "No Wi-Fi network detected on this phone. Connect to the same Wi-Fi as your PC (or use USB: npm run android:usb).";
   if (d.corsBlocked) return `A server answered at ${d.corsBlocked}:${port} but the app is not allowed to read it. In apps/api/.env add http://localhost to CORS_ORIGINS and restart the API.`;
-  if (d.hits.length) return `Something answered at ${d.hits.join(", ")} on port ${port}, but it is not the FinTrack API.`;
-  return `No FinTrack server found on ${d.subnets.map((s) => s + ".x").join(", ")} (port ${port}). Check: the API is running with --host 0.0.0.0, the Windows firewall allows port ${port}, the Wi-Fi network is set to Private, and PC and phone share the same Wi-Fi (guest networks block this).`;
+  const me = d.phone.length ? ` This phone is ${d.phone.map((p) => p.address).join(", ")}.` : "";
+  if (d.hits.length) return `Something answered at ${d.hits.join(", ")} on port ${port}, but it is not the FinTrack API. If your PC should be at that address, another device may be using the same IP address (an address conflict) - run "npm run android:netcheck" on the PC.${me}`;
+  return `${me.trim()} No FinTrack server found on ${d.subnets.map((s) => s + ".x").join(", ")} (port ${port}). Check: the API is running with --host 0.0.0.0, the Windows firewall allows port ${port}, the Wi-Fi network is set to Private, and PC and phone share the same Wi-Fi (guest networks block this). If the PC's address is the same as the phone's, or another device uses it, that is an address conflict.`.trim();
 }

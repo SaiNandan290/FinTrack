@@ -17,7 +17,7 @@ const check = (name, cond) => { if (!cond) { fails++; console.log("FAIL", name);
 
 let t = Date.now(); let d = await discoverServer(8000, phone);
 check("finds FinTrack at the PC's current IP", d.url === "http://192.168.1.20:8000");
-check("scans only the Wi-Fi /24 (cellular rmnet & loopback excluded)", d.subnets.length === 1 && d.subnets[0] === "192.168.1");
+check("scans only the Wi-Fi /24 (cellular rmnet & loopback excluded)", d.subnets.length === 1 && d.subnets[0] === "192.168.1" && d.phone.length === 1);
 check("own address skipped: 253 hosts probed (252 silent + the PC)", scans === 252);
 console.log("     scan took", Date.now() - t, "ms (mocked network)");
 mode = "cors"; d = await discoverServer(8000, phone);

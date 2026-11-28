@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, getApiUrl, logout, setApiUrl, testServer } from "../lib/api";
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
+import { Native } from "../lib/native";
 import { allowApp, allowedApps, clearUpiLog, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
@@ -32,12 +33,14 @@ export default function Settings() {
   const [pw, setPw] = useState("");
   const [srv, setSrv] = useState<{ ok: boolean; message: string } | null>(null);
   const [srvBusy, setSrvBusy] = useState(false);
+  const [phoneIps, setPhoneIps] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
   const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps()]).then(([granted, pending, d, a]) => { setUpi({ granted, pending }); setDiag(d); setApps(a); });
   useEffect(() => {
     if (!isNative) return;
     refreshUpi();
+    Native.getLocalAddresses().then((r) => setPhoneIps(r.addresses.filter((a) => !/^(rmnet|ccmni|v4-rmnet|ppp|tun|dummy|clat)/i.test(a.name)).map((a) => `${a.address} (${a.name})`).join(", "))).catch(() => {});
     const t = setInterval(refreshUpi, 4000); // live view while this screen is open
     return () => clearInterval(t);
   }, []);
@@ -68,6 +71,7 @@ export default function Settings() {
             <Btn variant="soft" disabled={srvBusy} onClick={async () => { setSrvBusy(true); setSrv({ ok: true, message: "Scanning your Wi-Fi… (about 5 seconds)" }); const port = portOf(getApiUrl()); const d = await discoverServer(port); if (d.url) setApiUrl(d.url); setSrv({ ok: !!d.url, message: describeDiscovery(d, port) }); setSrvBusy(false); if (d.url) qc.invalidateQueries(); }}>Find my PC</Btn>
           </div>
           {srv && <p className={`text-xs ${srv.ok ? "text-low" : "text-high"}`}>{srv.message}</p>}
+          {phoneIps && <p className="text-xs text-muted">This phone's network address(es): {phoneIps}. The PC must be on the same network (same first three numbers) and have a different address.</p>}
         </Card>
       )}
 

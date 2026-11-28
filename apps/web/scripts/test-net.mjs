@@ -1,0 +1,12 @@
+import { parseIpconfigDuplicates, rank, sameSubnetAdapters } from "./net.mjs";
+let fails = 0;
+const check = (n, c) => { if (!c) { fails++; console.log("FAIL", n); } else console.log("ok  ", n); };
+const sample = `Wireless LAN adapter Wi-Fi:\n   IPv4 Address. . . . . . . . . . . : 192.168.0.3(Duplicate)\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\nEthernet adapter Ethernet:\n   IPv4 Address. . . . . . . . . . . : 192.168.0.9(Preferred)\n`;
+const d = parseIpconfigDuplicates(sample);
+check("detects a duplicate address reported by Windows", d.length === 1 && d[0].address === "192.168.0.3" && d[0].state === "duplicate");
+check("no false positive on a healthy config", parseIpconfigDuplicates("IPv4 Address. . . : 192.168.0.3(Preferred)").length === 0);
+const l = rank([{ name: "Wi-Fi", family: "IPv4", internal: false, address: "192.168.0.3", mac: "aa:bb:cc:00:00:01" }, { name: "Ethernet", family: "IPv4", internal: false, address: "192.168.0.9", mac: "aa:bb:cc:00:00:02" }, { name: "vEthernet (WSL)", family: "IPv4", internal: false, address: "172.28.0.1", mac: "x" }]);
+check("keeps MAC addresses", l[0].mac.startsWith("aa:bb"));
+const g = sameSubnetAdapters(l);
+check("flags Wi-Fi + Ethernet on the same subnet (virtual adapters ignored)", g.length === 1 && g[0].length === 2);
+console.log(fails ? `${fails} FAILED` : "ALL NET TESTS PASSED");

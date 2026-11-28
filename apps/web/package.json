@@ -16,7 +16,7 @@
     "android:fakepay": "node scripts/android-fakepay.mjs",
     "android:netcheck": "node scripts/android-netcheck.mjs",
     "android:usb": "node scripts/android-usb.mjs",
-    "test:discovery": "esbuild src/lib/discover.ts --bundle --format=esm --platform=node --outfile=.tmp/discover.mjs --log-level=error && node scripts/test-discovery.mjs"
+    "test:discovery": "esbuild src/lib/discover.ts --bundle --format=esm --platform=node --outfile=.tmp/discover.mjs --log-level=error && node scripts/test-discovery.mjs && node scripts/test-net.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

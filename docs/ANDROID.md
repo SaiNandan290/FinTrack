@@ -199,3 +199,22 @@ Routers hand out addresses by DHCP, so your PC can get a new IP after a reboot o
 * Router: *DHCP reservation* / *address reservation* for your PC's MAC address, or
 * Windows: Settings → Network & internet → Wi-Fi → your network → IP assignment → Edit → Manual (pick an unused address in your router's range, e.g. 192.168.1.50, same gateway and subnet mask), or
 * use USB: `npm run android:usb` + `http://localhost:8000` never changes.
+
+## Timeout only when the PC has one specific address (e.g. 192.168.0.3)
+Same network, different last number: this is rarely the app. Most likely causes, in order:
+1. **Address conflict** - another device (an IoT gadget with a fixed address, a repeater, your own phone) holds the same IP, so the phone's packets reach the wrong device.
+2. **Two adapters on one network** - Wi-Fi *and* Ethernet connected at the same time, so replies leave through the other one.
+3. **Router quirk** - per-device rules (reservation, MAC filter, parental control) that apply to the address.
+
+**Checks (2 minutes)**
+* On the PC run `npm run android:netcheck`. The new *Address checks* section reports addresses Windows itself marks `(Duplicate)`, warns when two real adapters share the same network, and lists your PC's hardware (MAC) address.
+* Manually: `ipconfig /all` - look for `(Duplicate)` after the IPv4 address.
+* Open your router's page (usually `http://192.168.0.1`) -> connected devices / DHCP clients. Find who has `192.168.0.3`. If the hardware address is **not** your PC's, that is the conflict.
+* On the phone: Settings -> Wi-Fi -> your network. The phone's own address must not be the same as the PC's. (The app now also shows it: **More -> Settings -> Server**.)
+* Telling network from app: from the phone's browser open `http://192.168.0.3:8000/health`. Timeout here while it works on the PC itself means the network path (conflict, isolation, firewall), not FinTrack.
+
+**Fixes**
+* PowerShell **as Administrator**: `ipconfig /release` then `ipconfig /renew`, or turn Wi-Fi off and on.
+* Give the PC a different address: router -> DHCP reservation for the PC's MAC (pick something outside the router's automatic range, e.g. `192.168.0.50`), or Windows Wi-Fi settings -> IP assignment -> Manual.
+* Unplug Ethernet (or disable Wi-Fi) so only one adapter is active.
+* Until it is fixed, `npm run android:usb` + `http://localhost:8000` bypasses the network.
