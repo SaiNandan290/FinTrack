@@ -27,6 +27,17 @@ export async function allowedApps(): Promise<string[]> {
 }
 export const allowApp = (pkg: string) => Native.allowApp({ pkg });
 export const removeApp = (pkg: string) => Native.removeApp({ pkg });
+export type SmsState = { granted: boolean; enabled: boolean };
+export async function smsStatus(): Promise<SmsState> {
+  if (!isNative) return { granted: false, enabled: false };
+  try { return await Native.getSmsStatus(); } catch { return { granted: false, enabled: false }; }
+}
+/** Asks for the receive-only SMS permission, then switches bank-SMS capture on. */
+export async function enableSms(): Promise<SmsState> {
+  const r = await Native.requestSmsPermission();
+  return r.granted ? Native.setSmsEnabled({ enabled: true }) : r;
+}
+export const disableSms = (): Promise<SmsState> => Native.setSmsEnabled({ enabled: false });
 export const clearUpiLog = () => (isNative ? Native.clearLog().catch(() => {}) : Promise.resolve());
 
 /** Upload redacted events captured natively; clear them from the device queue only after the server accepted them. */

@@ -1,19 +1,23 @@
 package app.fintrack.mobile;
 
+import android.Manifest;
 import android.content.Intent;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.HashSet;
 import java.util.Set;
 import org.json.JSONException;
 
 /** JS bridge: the WebView uploads queued events with its own auth token; native code never sees credentials. */
-@CapacitorPlugin(name = "UpiQueue")
+@CapacitorPlugin(name = "UpiQueue", permissions = { @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS }) })
 public class UpiQueuePlugin extends Plugin {
     @PluginMethod
     public void isAccessGranted(PluginCall call) {
@@ -83,6 +87,33 @@ public class UpiQueuePlugin extends Plugin {
             }
         } catch (Exception ignored) { }
         call.resolve(new JSObject().put("addresses", arr));
+    }
+
+    private JSObject smsStatus() {
+        return new JSObject()
+            .put("granted", getPermissionState("sms") == PermissionState.GRANTED)
+            .put("enabled", UpiStore.smsEnabled(getContext()));
+    }
+
+    @PluginMethod
+    public void getSmsStatus(PluginCall call) { call.resolve(smsStatus()); }
+
+    /** Asks Android for RECEIVE_SMS (receive only - the app never gets READ_SMS, so it cannot browse old messages). */
+    @PluginMethod
+    public void requestSmsPermission(PluginCall call) {
+        if (getPermissionState("sms") == PermissionState.GRANTED) { call.resolve(smsStatus()); return; }
+        requestPermissionForAlias("sms", call, "smsPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void smsPermissionCallback(PluginCall call) { call.resolve(smsStatus()); }
+
+    @PluginMethod
+    public void setSmsEnabled(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        if (on && getPermissionState("sms") != PermissionState.GRANTED) { call.reject("SMS permission not granted"); return; }
+        UpiStore.setSmsEnabled(getContext(), on);
+        call.resolve(smsStatus());
     }
 
     @PluginMethod

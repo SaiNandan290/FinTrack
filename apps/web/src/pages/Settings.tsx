@@ -5,7 +5,7 @@ import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, getApiUrl, logout, setApiUrl, testServer } from "../lib/api";
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { Native } from "../lib/native";
-import { allowApp, allowedApps, clearUpiLog, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
+import { allowApp, allowedApps, clearUpiLog, disableSms, enableSms, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
 const RESULT_LABEL: Record<string, string> = {
@@ -26,6 +26,7 @@ export default function Settings() {
   const toast = useToast();
   const [upi, setUpi] = useState({ granted: false, pending: 0 });
   const [apps, setApps] = useState<string[]>([]);
+  const [sms, setSms] = useState({ granted: false, enabled: false });
   const [pkgInput, setPkgInput] = useState("");
   const [diag, setDiag] = useState<{ log: UpiLogEntry[]; connectedAt: number }>({ log: [], connectedAt: 0 });
   const [ev, setEv] = useState<EvalRes | null>(null);
@@ -36,7 +37,7 @@ export default function Settings() {
   const [phoneIps, setPhoneIps] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
-  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps()]).then(([granted, pending, d, a]) => { setUpi({ granted, pending }); setDiag(d); setApps(a); });
+  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps(), smsStatus()]).then(([granted, pending, d, a, sm]) => { setUpi({ granted, pending }); setDiag(d); setApps(a); setSms(sm); });
   useEffect(() => {
     if (!isNative) return;
     refreshUpi();
@@ -87,6 +88,16 @@ export default function Settings() {
           <div className="flex flex-wrap gap-2">
             {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
             <Btn variant="soft" onClick={async () => { try { const n = await syncUpi(); toast(n ? `${n} payment${n === 1 ? "" : "s"} uploaded` : "Nothing waiting to upload", n ? "ok" : "info"); qc.invalidateQueries(); } catch (e) { toast(e instanceof ApiError ? e.message : "Upload failed - check the server address on the login screen", "err"); } refreshUpi(); }}>Upload now</Btn>
+          </div>
+          <div className="space-y-2 rounded-2xl border border-line/60 p-3">
+            <p className="text-sm font-medium">Bank SMS capture <span className={sms.enabled ? "text-low" : "text-muted"}>({sms.enabled ? "on" : "off"})</span></p>
+            <p className="text-xs text-muted">For payment apps that show no notification. Uses Android's <b>receive-only</b> SMS permission: FinTrack can see new messages as they arrive but can never read your inbox. A message is looked at only if its sender is a bank-style ID such as VM-HDFCBK; messages from contacts, phone numbers and everything else are dropped untouched. Text is parsed in memory and never saved or logged; only the amount, receiver name and time are kept. Account digits, balance and the RRN are not stored.</p>
+            <div className="flex flex-wrap gap-2">
+              {!sms.enabled
+                ? <Btn onClick={async () => { try { const r = await enableSms(); setSms(r); toast(r.enabled ? "Bank SMS capture is on" : "Permission was not granted", r.enabled ? "ok" : "err"); } catch { toast("Could not enable SMS capture", "err"); } }}>Turn on (asks for SMS permission)</Btn>
+                : <Btn variant="soft" onClick={async () => setSms(await disableSms())}>Turn off</Btn>}
+            </div>
+            {!sms.granted && !sms.enabled && <p className="text-xs text-muted">If Android does not show the permission prompt or the option is greyed out: Settings → Apps → FinTrack → ⋮ → Allow restricted settings, then try again.</p>}
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium">Payment apps FinTrack may read</p>

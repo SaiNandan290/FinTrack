@@ -93,6 +93,19 @@ if (!xml.includes("UpiListenerService")) {
   xml = xml.replace("</application>", service + "</application>");
   console.log("Manifest: added notification-listener service");
 }
+if (!xml.includes("RECEIVE_SMS")) {
+  xml = xml.replace("<application", '<uses-permission android:name="android.permission.RECEIVE_SMS" />\n    <application');
+  console.log("Manifest: added RECEIVE_SMS (receive-only; READ_SMS is NOT requested)");
+}
+if (!xml.includes("SmsReceiver")) {
+  const receiver = `
+        <receiver android:name=".SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999"><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+        </receiver>
+    `;
+  xml = xml.replace("</application>", receiver + "</application>");
+  console.log("Manifest: added bank-SMS receiver");
+}
 xml = xml.replace(/\s+android:usesCleartextTraffic="(true|false)"/, "");
 if (dev) xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"');
 fs.writeFileSync(mf, xml);

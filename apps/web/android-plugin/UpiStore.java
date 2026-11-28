@@ -53,6 +53,33 @@ final class UpiStore {
         cur.remove(pkg);
         prefs(c).edit().putString("extra_apps", new JSONArray(cur).toString()).apply();
     }
+    // ---- bank SMS capture: opt-in switch + de-duplication ids derived with a per-install secret
+    static boolean smsEnabled(Context c) { return prefs(c).getBoolean("sms_enabled", false); }
+    static void setSmsEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("sms_enabled", on).apply(); }
+
+    /** UUID-shaped id = HMAC-SHA256(per-install random secret, key). Stable for dedupe, not reversible to the RRN. */
+    static synchronized String keyedId(Context c, String key) {
+        try {
+            String saltB64 = prefs(c).getString("id_salt", null);
+            byte[] salt;
+            if (saltB64 == null) {
+                salt = new byte[32];
+                new java.security.SecureRandom().nextBytes(salt);
+                prefs(c).edit().putString("id_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).apply();
+            } else salt = android.util.Base64.decode(saltB64, android.util.Base64.NO_WRAP);
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(salt, "HmacSHA256"));
+            byte[] h = mac.doFinal(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            h[6] = (byte) ((h[6] & 0x0f) | 0x40);
+            h[8] = (byte) ((h[8] & 0x3f) | 0x80);
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 16; i++) { if (i == 4 || i == 6 || i == 8 || i == 10) b.append('-'); b.append(String.format("%02x", h[i])); }
+            return b.toString();
+        } catch (Exception e) {
+            return java.util.UUID.randomUUID().toString();
+        }
+    }
+
     static void setConnected(Context c, long ts) { prefs(c).edit().putLong("connected_at", ts).apply(); }
     static long connectedAt(Context c) { return prefs(c).getLong("connected_at", 0L); }
 

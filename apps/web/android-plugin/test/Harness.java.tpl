@@ -30,9 +30,34 @@ class T {
     eq("amount-first", UpiParser.parse("Paid", "₹120 paid to Chai Point"), 120.0, "Chai Point");
     eq("vpa-only", UpiParser.parse("Paid", "Paid ₹80 to 9876543210@ybl"), 80.0, null);
     eq("bank-to-person", UpiParser.parse("Bank", "Rs 1,500.00 debited from A/c XX1234 to Rahul K on 12-10"), 1500.0, "Rahul K");
+    smsTests();
     System.out.println(fail == 0 ? "ALL PARSER TESTS PASSED" : fail + " FAILED");
   }
+
+  static void sms(String name, String body, Double amt, String receiver, String rrn) {
+    BankSmsParser.Parsed p = BankSmsParser.parse(body);
+    boolean ok = amt == null ? p == null
+      : p != null && Math.abs(p.amount - amt) < 1e-9 && java.util.Objects.equals(p.receiver, receiver) && java.util.Objects.equals(p.rrn, rrn);
+    if (!ok) { fail++; System.out.println("FAIL sms " + name + " -> " + (p == null ? "null" : p.amount + " / " + p.receiver + " / " + p.rrn)); }
+  }
+  static void smsTests() {
+    sms("hdfc", "Sent Rs.500.00 From HDFC Bank A/c *1234 To RAHUL KUMAR On 12/10/24 Ref 428112345678 Not You? Call 18002586161", 500.0, "Rahul Kumar", "428112345678");
+    sms("sbi", "Dear UPI user A/C X1234 debited by 250.0 on date 12Oct24 trf to Priya Sharma Refno 428112345679. If not u? call 1800111109. -SBI", 250.0, "Priya Sharma", "428112345679");
+    sms("icici", "ICICI Bank Acct XX123 debited for Rs 120.00 on 12-Oct-24; CHAI POINT credited. UPI:428112345680. Call 18002662 for dispute.", 120.0, "Chai Point", "428112345680");
+    sms("axis", "Debit INR 90.00 A/c no. XX1234 12-10-24 14:22:11 UPI/P2A/428112345681/Rahul K SMS FRWD to 18004195959 if not by you. -Axis Bank", 90.0, "Rahul K", "428112345681");
+    sms("balance-not-amount", "Rs.500.00 debited from A/c XX1234 to Rahul Kumar. UPI Ref 428112345682. Avl Bal Rs 12,345.67", 500.0, "Rahul Kumar", "428112345682");
+    sms("vpa-with-name", "Rs.300.00 debited from a/c **1234 on 12-10-24 to VPA rahul@okhdfc(Rahul Kumar) (UPI Ref No 428112345683)", 300.0, "Rahul Kumar", "428112345683");
+    sms("vpa-no-name", "Sent Rs.80.00 From HDFC Bank A/c *1234 To 9876543210@ybl On 12/10/24 Ref 428112345684", 80.0, null, "428112345684");
+    sms("rrn-label", "Rs 45 debited from A/c XX1234 to Zepto Marketplace on 12-10-24. RRN 428112345685 Bal Rs 900", 45.0, "Zepto Marketplace", "428112345685");
+    sms("credit-ignored", "Rs 500.00 credited to your A/c XX1234 by Rahul Kumar UPI Ref 428112345686", null, null, null);
+    sms("received-ignored", "You have received Rs 500 from Rahul Kumar in A/c XX1234", null, null, null);
+    sms("otp-ignored", "123456 is your OTP for transaction of Rs 500 at Amazon. Do not share.", null, null, null);
+    sms("failed-ignored", "Your UPI transaction of Rs 500 to Rahul failed. Amount debited will be reversed in 3 days", null, null, null);
+    sms("promo-ignored", "Get 5% cashback on spends above Rs 500 this weekend!", null, null, null);
+    String why = BankSmsParser.explain("123456 is your OTP"); if (!why.equals("not_debit")) { fail++; System.out.println("FAIL explain otp " + why); }
+    String[] good = { "VM-HDFCBK", "HDFCBK", "AX-ICICIB-S", "JD-SBIUPI-T", "BP-AXISBK" };
+    String[] bad = { "+919876543210", "9876543210", "Mom", "Rahul", "", null, "HDFC Bank", "56767" };
+    for (String g : good) if (!BankSmsParser.isBankSender(g)) { fail++; System.out.println("FAIL sender should pass: " + g); }
+    for (String b : bad) if (BankSmsParser.isBankSender(b)) { fail++; System.out.println("FAIL sender should be rejected: " + b); }
+  }
 }
-
-
-

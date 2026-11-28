@@ -10,7 +10,7 @@ Web (PWA) + Android app sharing one React codebase and one FastAPI backend.
 | Auto priority + user override (per spend or per category) | `services/priority.py` |
 | Priority-aware optimiser (LP) + plain-language explanation | `services/optimizer.py`, `/plan/optimize` |
 | Monthly cycle, recurring critical payments pre-filled for confirmation, email | `services/rollover.py`, `scheduler.py` |
-| Android UPI capture with on-device redaction | `apps/web/android-plugin/*`, `routers/upi.py` |
+| Android UPI capture (notifications + optional bank-SMS capture) with on-device redaction | `apps/web/android-plugin/*`, `routers/upi.py` |
 | Cross-device sync | `/transactions/sync`, 60 s polling + focus refetch, offline queue in `lib/api.ts` |
 | Visuals: priority ring, donut, treemap, Sankey, calendar heatmap, trend + forecast | `components/charts.tsx`, `pages/Visualize.tsx` |
 | Finance chatbot with tool-calling and source citations | `services/chat.py`, `chat_tools.py`, `pages/Chat.tsx` |

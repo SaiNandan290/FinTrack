@@ -218,3 +218,29 @@ Same network, different last number: this is rarely the app. Most likely causes,
 * Give the PC a different address: router -> DHCP reservation for the PC's MAC (pick something outside the router's automatic range, e.g. `192.168.0.50`), or Windows Wi-Fi settings -> IP assignment -> Manual.
 * Unplug Ethernet (or disable Wi-Fi) so only one adapter is active.
 * Until it is fixed, `npm run android:usb` + `http://localhost:8000` bypasses the network.
+
+## Bank SMS capture (when your payment apps show no notification)
+Some payment apps (BHIM, Google Pay on some phones) post nothing when a payment completes, so the notification reader has nothing to read. The bank's confirmation SMS is then the only record. **Settings -> UPI auto-capture -> Bank SMS capture** reads it, with these rules:
+
+| Rule | How it is enforced |
+|---|---|
+| Opt-in | off until you press *Turn on*; Android shows its own permission prompt |
+| Receive-only | only `RECEIVE_SMS` is requested; **`READ_SMS` is not**, so the app can never browse or search your inbox, only receive new messages |
+| Sender gate first | the sender ID is checked before the text is touched; only bank-style IDs (`VM-HDFCBK`, `AX-ICICIB-S`, `HDFCBK`) continue. Contacts, phone numbers, "Mom", OTP services etc. are dropped untouched (`BankSmsParser.isBankSender`, `SmsReceiver`) |
+| Strict content gate | must look like an outgoing debit with an amount; OTPs, credits, refunds, failed/pending messages are rejected |
+| Minimal extraction | only amount, receiver name and time. **Account digits and balance are never extracted.** The RRN is used only to build a de-duplication id |
+| Nothing stored from the text | parsed in memory; the raw SMS is never saved or logged. The capture log shows `sms:<sender-id>` + a result code only |
+| Keyed ids | id = HMAC-SHA256(random per-install secret, RRN). The server never sees the RRN and cannot reverse the id |
+| Server re-scrub | the API still rejects unknown fields and strips VPAs/phone numbers/digit runs from the receiver |
+
+**Honest limits.** `RECEIVE_SMS` is a broad Android permission: the operating system cannot restrict an app to "bank messages only". The restriction above is in FinTrack's code (open for you to audit: `SmsReceiver.java`, `BankSmsParser.java`), not enforced by Android. If you do not want that trade-off, leave it off. On Android 13+ a sideloaded app may need *Settings -> Apps -> FinTrack -> ⋮ -> Allow restricted settings* before Android lets you grant it. Google Play would reject this permission for a store release; sideloading is fine. Revoke at any time in Android settings or with *Turn off*.
+
+**Using it**
+1. Re-run `npm run android:dev ...` (the manifest and Java code changed), press Run.
+2. **More -> Settings -> UPI auto-capture -> Bank SMS capture -> Turn on**, allow the permission.
+3. Make a small UPI payment. When the bank SMS arrives, the capture log shows `sms:<your bank's sender id>` with *Captured* (or the reason it was ignored). Press **Upload now**, then open **Spends**: the receiver name is the note, the category is Miscellaneous unless the name matches a known merchant.
+4. It only sees SMS that arrive **after** you turn it on. Old messages are not imported.
+
+**If it says "Ignored"**: bank SMS wording varies a lot. The parser is tested on illustrative HDFC / SBI / ICICI / Axis style messages written from memory, **not on your bank's real text**. Send me one of your SMS with the personal parts replaced (account digits, name, RRN, balance -> `XXXX`/`NAME`/`123456789012`/`0000`), keeping every other word and symbol, and I will tune it.
+
+Both capture routes can run together. A payment captured by a notification (no RRN) and by SMS could appear twice; if your payment apps send no notifications this cannot happen.

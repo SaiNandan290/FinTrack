@@ -13,6 +13,9 @@ export interface NativeApi {
   getAllowedApps(): Promise<{ apps: string[] }>;
   allowApp(o: { pkg: string }): Promise<void>;
   removeApp(o: { pkg: string }): Promise<void>;
+  getSmsStatus(): Promise<{ granted: boolean; enabled: boolean }>;
+  requestSmsPermission(): Promise<{ granted: boolean; enabled: boolean }>;
+  setSmsEnabled(o: { enabled: boolean }): Promise<{ granted: boolean; enabled: boolean }>;
   getLocalAddresses(): Promise<{ addresses: { name: string; address: string }[] }>;
 }
 export const Native = registerPlugin<NativeApi>("UpiQueue");
