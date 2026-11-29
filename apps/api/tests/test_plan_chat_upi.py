@@ -175,3 +175,21 @@ def test_old_labels_are_migrated(client, auth):
     assert migrate_misc_category() == 1 and migrate_misc_category() == 0
     cats = sorted(t["category"] for t in client.get("/transactions", headers=auth).json())
     assert cats == ["Food", "Miscellaneous"]
+
+
+def test_user_chosen_category_is_never_overridden_by_the_merchant_name(client, auth):
+    from datetime import date as _d
+    base = {"amount": 649, "date": _d.today().isoformat(), "description": "Netflix"}
+    t = client.post("/transactions", json={**base, "category": "Entertainment"}, headers=auth).json()
+    # the bug: editing to Miscellaneous came back as Subscriptions because the note says Netflix
+    r = client.patch(f"/transactions/{t['id']}", json={"category": "Miscellaneous"}, headers=auth).json()
+    assert r["category"] == "Miscellaneous"
+    assert client.get(f"/transactions/{t['id']}", headers=auth).json()["category"] == "Miscellaneous"
+    for cat in ("Other", "Food", "misc"):  # edits keep the choice ("Other"/"misc" are spelled as the catch-all Miscellaneous)
+        assert client.patch(f"/transactions/{t['id']}", json={"category": cat}, headers=auth).json()["category"] == ("Miscellaneous" if cat in ("misc", "Other") else cat)
+    # a NEW spend where the user explicitly picks Miscellaneous keeps it too
+    assert client.post("/transactions", json={**base, "category": "Miscellaneous"}, headers=auth).json()["category"] == "Miscellaneous"
+    # offline replay of an edit (POST with an existing id) also keeps the choice
+    assert client.post("/transactions", json={**base, "id": t["id"], "category": "Miscellaneous"}, headers=auth).json()["category"] == "Miscellaneous"
+    # only "no real choice" on a new spend is auto-detected from the note
+    assert client.post("/transactions", json={**base, "category": "Uncategorized"}, headers=auth).json()["category"] == "Subscriptions"

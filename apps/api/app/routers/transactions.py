@@ -37,11 +37,16 @@ def _owned(db: Session, user: User, tx_id: str) -> Transaction:
     return t
 
 
-def _resolve_category(raw: str, description: str | None) -> str:
-    cat = normalize_category(raw)
-    if cat == MISC:  # nothing specific chosen: try the merchant/description rules, else Miscellaneous
-        cat = categorize(description) or MISC
-    return cat
+# Words that mean "I didn't choose - work it out from the note" when a NEW spend is added. "Miscellaneous"/"Misc" are
+# NOT here: picking Miscellaneous is a real choice and is kept. Edits never auto-categorise.
+_AUTO_WORDS = {"", "auto", "uncategorized", "uncategorised", "unknown", "none", "other", "others"}
+
+
+def _resolve_category(raw: str, description: str | None, *, allow_auto: bool) -> str:
+    """The user's category wins. Only a brand-new spend with no real category is auto-categorised from its note."""
+    if allow_auto and (raw or "").strip().lower() in _AUTO_WORDS:
+        return categorize(description) or MISC
+    return normalize_category(raw)
 
 
 @router.post("", response_model=TxOut, status_code=201)
@@ -55,7 +60,7 @@ def upsert(body: TxIn, response: Response, user: User = Depends(current_user), d
     existing = db.get(Transaction, tx_id)
     if existing and existing.user_id != user.id:
         raise HTTPException(409, "id already in use")
-    category = _resolve_category(body.category, body.description)
+    category = _resolve_category(body.category, body.description, allow_auto=existing is None)
     rules = user_rules(db, user.id)
     t = existing or Transaction(id=tx_id, user_id=user.id, source="manual")
     t.kind, t.amount, t.category = body.kind, round(body.amount, 2), category
@@ -139,7 +144,7 @@ def patch(tx_id: str, body: TxPatch, user: User = Depends(current_user), db: Ses
     apply_cat = data.pop("apply_priority_to_category", False)
     pri = data.pop("priority", None)
     if "category" in data:
-        data["category"] = _resolve_category(data["category"], data.get("description", t.description))
+        data["category"] = _resolve_category(data["category"], data.get("description", t.description), allow_auto=False)
     if "payment_method" in data:
         data["payment_method"] = data["payment_method"].lower()
     if "amount" in data:
