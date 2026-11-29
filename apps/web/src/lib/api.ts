@@ -3,7 +3,7 @@
 export const DEFAULT_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000").replace(/\/+$/, "");
 import { discoverServer, isPrivateLanUrl, portOf } from "./discover";
 import { isNative } from "./native";
-const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue", api: "ft_api_url" };
+const K = { access: "ft_access", refresh: "ft_refresh", queue: "ft_queue", api: "ft_api_url", pin: "ft_server_key", account: "ft_account" };
 
 /** The build-time address can be overridden inside the app (login screen -> Server settings), so a phone needs no rebuild. */
 export const getApiUrl = () => (localStorage.getItem(K.api) || DEFAULT_API_URL).replace(/\/+$/, "");
@@ -31,26 +31,77 @@ export function candidateUrls(): string[] {
 export async function probeAll(urls = candidateUrls()): Promise<{ url: string; ok: boolean }[]> {
   return Promise.all(urls.map(async (url) => ({ url, ok: await probe(url) })));
 }
+// ---- server identity: never send your session to a device that merely claims to be FinTrack
+// The server signs a random challenge with a private key only it has (see apps/api/app/services/identity.py).
+// After login the app pins that server's public key; before switching to any OTHER address automatically it checks
+// that the new address can sign a fresh challenge with the pinned key.
+const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const randomHex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+export type Identity = "match" | "mismatch" | "unverifiable" | "unreachable";
+
+async function fetchIdentity(url: string, ms = 3000): Promise<{ key: string; sig: string; nonce: string } | null | "old"> {
+  const nonce = randomHex(32);
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(`${url}/health/identity?nonce=${nonce}`, { signal: ctl.signal });
+    if (r.status === 404) return "old"; // an older FinTrack API without identity support
+    if (!r.ok) return null;
+    const j = await r.json();
+    return typeof j.key === "string" && typeof j.sig === "string" ? { key: j.key, sig: j.sig, nonce } : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+async function signedBy(keyB64: string, sigB64: string, nonce: string): Promise<boolean> {
+  try {
+    const key = await crypto.subtle.importKey("spki", b64(keyB64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64(sigB64), new TextEncoder().encode(`fintrack-identity:${nonce}`));
+  } catch { return false; }
+}
+
+const canVerify = () => typeof crypto !== "undefined" && !!crypto.subtle;
+export const pinnedKey = () => localStorage.getItem(K.pin);
+
+/** Remember which server this session belongs to (called after login, and once for sessions from older versions). */
+export async function pinServer(url = getApiUrl()): Promise<boolean> {
+  if (!canVerify()) return false;
+  const id = await fetchIdentity(url);
+  if (!id || id === "old" || !(await signedBy(id.key, id.sig, id.nonce))) return false;
+  localStorage.setItem(K.pin, id.key);
+  return true;
+}
+
+/** Is the server at `url` the same server this session belongs to? */
+export async function verifyServer(url: string): Promise<Identity> {
+  const pin = pinnedKey();
+  if (!pin || !canVerify()) return "unverifiable";
+  const id = await fetchIdentity(url);
+  if (id === null) return "unreachable";
+  if (id === "old") return "unverifiable";
+  return (await signedBy(pin, id.sig, id.nonce)) ? "match" : "mismatch";
+}
+
 let recovering: Promise<string | null> | null = null;
 let lastRecoveryFail = 0;
 let lastScan = 0;
 async function recover(): Promise<string | null> {
   if (Date.now() - lastRecoveryFail < 15_000) return null;
   recovering ??= (async () => {
-    const hit = (await probeAll()).find((r) => r.ok);
-    if (!hit) {
-      lastRecoveryFail = Date.now();
-      // saved address is a LAN IP that no longer answers (PC got a new IP): scan the phone's subnet for the API
-      if (isNative && isPrivateLanUrl(getApiUrl()) && Date.now() - lastScan > 60_000) {
-        lastScan = Date.now();
-        const d = await discoverServer(portOf(getApiUrl()));
-        if (d.url) { setApiUrl(d.url); remember(d.url); serverListeners.forEach((f) => f(d.url!)); return d.url; }
-      }
-      return null;
+    const cur = getApiUrl();
+    const results = await probeAll();
+    if (results.find((r) => r.ok && r.url === cur)) return cur; // the current server is back: nothing to switch
+    // another address answers: switch ONLY if it proves it is this session's server (never hand tokens to a stranger)
+    for (const r of results.filter((x) => x.ok && x.url !== cur)) {
+      if ((await verifyServer(r.url)) === "match") { setApiUrl(r.url); remember(r.url); serverListeners.forEach((f) => f(r.url)); return r.url; }
     }
-    if (hit.url !== getApiUrl()) { setApiUrl(hit.url); serverListeners.forEach((f) => f(hit.url)); }
-    remember(hit.url);
-    return hit.url;
+    lastRecoveryFail = Date.now();
+    // saved address is a LAN IP that no longer answers (PC got a new IP): scan the phone's subnet for the API
+    if (isNative && isPrivateLanUrl(cur) && Date.now() - lastScan > 60_000) {
+      lastScan = Date.now();
+      const d = await discoverServer(portOf(cur));
+      if (d.url && (await verifyServer(d.url)) === "match") { setApiUrl(d.url); remember(d.url); serverListeners.forEach((f) => f(d.url!)); return d.url; }
+    }
+    return null;
   })().finally(() => { recovering = null; });
   return recovering;
 }
@@ -87,7 +138,14 @@ const emit = () => listeners.forEach((f) => f());
 
 export const hasSession = () => !!localStorage.getItem(K.refresh);
 export function setTokens(access: string, refresh: string) { localStorage.setItem(K.access, access); localStorage.setItem(K.refresh, refresh); emit(); }
-export function logout() { localStorage.removeItem(K.access); localStorage.removeItem(K.refresh); localStorage.removeItem(K.queue); emit(); }
+/** Signs out on this device. Payments captured on the phone stay linked to this account and upload at its next login. */
+export function logout() {
+  for (const k of [K.access, K.refresh, K.queue, K.account, K.pin]) localStorage.removeItem(k);
+  emit();
+}
+/** The signed-in account's stable random id (links the phone's capture queue to it). */
+export const cachedAccountId = () => localStorage.getItem(K.account);
+export const cacheAccountId = (id: string) => localStorage.setItem(K.account, id);
 
 let refreshing: Promise<boolean> | null = null;
 async function refresh(): Promise<boolean> {

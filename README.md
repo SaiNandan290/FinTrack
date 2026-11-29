@@ -42,13 +42,17 @@ npm run android:dev                                   # emulator + local API ove
 npm run android:setup -- --api https://your-api.example.com   # https build
 npm run android:open                                  # opens Android Studio, then press Run
 ```
-On the phone: Settings → UPI auto-capture → turn on notification access for FinTrack. Parser tests: `sh apps/web/scripts/test-upi-parser.sh`.
+On the phone: Settings → UPI auto-capture → turn on notification access for FinTrack. Parser tests: `sh apps/web/scripts/test-upi-parser.sh`. Server-identity test: `PYTHON=<api venv python> npm run test:identity` (in `apps/web`).
 
 ## Deploy
-* API → Render (`render.yaml`) or Fly/Railway; DB → Neon/Supabase free Postgres (`DATABASE_URL`). Set `SECRET_KEY`, `FIELD_ENCRYPTION_KEY`, `CORS_ORIGINS`, optional `GEMINI_API_KEY`.
-* Web → Vercel/Cloudflare Pages with root `apps/web`, build `npm run build`, output `dist`, env `VITE_API_URL`.
+* API → Render (`render.yaml`) or Fly/Railway; DB → Neon/Supabase free **Postgres** (`DATABASE_URL`, not SQLite: free hosts wipe their disk on every deploy).
+* Required in production (`ENV=prod` refuses to start otherwise): `SECRET_KEY` (random, 32+ chars) and `FIELD_ENCRYPTION_KEY` (Fernet key - back it up). Also set `CORS_ORIGINS`, `TRUSTED_PROXY_HOPS=1` behind Render/Railway/Fly, and optionally `GEMINI_API_KEY` + `LLM_DAILY_CAP`.
+* Web → Vercel/Cloudflare Pages with root `apps/web`, build `npm run build`, output `dist`, env `VITE_API_URL`. `vercel.json` sets a Content-Security-Policy and HSTS.
+* Phone → `npm run android:release -- --api https://<your-api>` (signed release build, see `docs/ANDROID.md`).
+* Never run the demo seed script against production (it refuses when `ENV=prod`).
+* Before going public, publish `docs/PRIVACY.md` (or your own notice) - AI features are opt-in per user.
 * Free API tiers sleep when idle; the first request after a pause is slow and the 1st-of-month job may not fire. The app also runs the rollover on first visit of each month, so nothing is missed.
 
 ## Verified vs not verified
-Verified in the build environment: 22 backend tests pass; web app type-checks and builds; the ML scripts run end-to-end on a synthetic file; the UPI parser passes its 12 unit tests; the API was exercised over HTTP with 1,151 imported rows.
-**Not verified:** the Android build (no Android SDK available), the UI in a real browser (no screenshots taken), live Gemini/Groq calls (no keys; model names and free-tier limits change, so check `GEMINI_MODEL` / `GROQ_MODEL`), cloud deployment, SMTP delivery, and anything on the real Kaggle dataset. See `docs/EVALUATION.md`.
+Verified in the build environment: 42 backend tests pass (including regression tests for every security fix) on the upgraded dependencies, with `pip-audit` and `npm audit` clean; the web app type-checks and builds, and every page renders in Chromium under the production Content-Security-Policy; the notification + bank-SMS parser harness passes; the Android plugin compiles against stand-in Android/Capacitor classes; the server-identity test passes against real API processes (an impostor never receives the session); an existing database from the previous version upgrades in place with old notes readable.
+**Not verified:** the Android build and the signed-release script on a device (no Android SDK available), bank SMS formats beyond the illustrative ones, the UI in a real browser (no screenshots taken), live Gemini/Groq calls (no keys; model names and free-tier limits change, so check `GEMINI_MODEL` / `GROQ_MODEL`), cloud deployment, SMTP delivery, and anything on the real Kaggle dataset. See `docs/EVALUATION.md`.

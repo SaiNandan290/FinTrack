@@ -14,3 +14,7 @@ ml/data/*.csv
 *.joblib
 apps/web/.android-target.json
 .tmp/
+apps/api/.dev-secret
+apps/web/.tmp/
+*.jks
+*.keystore

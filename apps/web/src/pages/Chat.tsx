@@ -1,6 +1,6 @@
 import { ChevronDown, SendHorizonal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Btn, Card, Skeleton } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { ChatReply, ChatSource } from "../lib/types";
@@ -17,7 +17,9 @@ export default function Chat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => api.get<{ configured: boolean; provider: string; model: string | null }>("/chat/status") });
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => api.get<{ configured: boolean; provider: string; model: string | null; user_enabled: boolean }>("/chat/status") });
+  const qc = useQueryClient();
+  const enableAi = async () => { await api.patch("/auth/me", { ai_enabled: true }); qc.invalidateQueries({ queryKey: ["ai-status"] }); qc.invalidateQueries({ queryKey: ["me"] }); };
   const [ping, setPing] = useState<string>("");
 
   useEffect(() => {
@@ -41,7 +43,13 @@ export default function Chat() {
   return (
     <div className="flex flex-col h-[calc(100dvh-9rem)] md:h-[calc(100dvh-4rem)] max-w-3xl mx-auto">
       <h1 className="font-display text-3xl font-semibold mb-3">Ask about your money</h1>
-      {ai.data && (
+      {ai.data?.configured && !ai.data.user_enabled && (
+        <div className="mb-3 space-y-2 rounded-2xl bg-high/15 px-4 py-3 text-sm">
+          <p><b>AI answers are off.</b> Until you turn them on you get basic answers worked out on the server. With AI on, your question and the figures needed to answer it (totals, categories, amounts, dates and notes of matching transactions - never account numbers, UPI IDs or your e-mail) are sent to {ai.data.provider === "groq" ? "Groq" : "Google Gemini"}. On free plans the provider may use this data to improve its services. You can turn it off any time in Settings.</p>
+          <Btn className="!py-1.5" onClick={enableAi}>Enable AI</Btn>
+        </div>
+      )}
+      {ai.data && (ai.data.user_enabled || !ai.data.configured) && (
         <div className={`mb-3 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5 text-sm ${ai.data.configured ? "bg-low/10 text-low" : "bg-high/15 text-high"}`}>
           <span className="flex-1 min-w-48">
             {ai.data.configured ? `AI connected: ${ai.data.provider} (${ai.data.model})` : "AI is not connected. Add GEMINI_API_KEY to apps/api/.env and restart the API. Basic answers still work."}

@@ -38,7 +38,12 @@ export default function Dashboard() {
           {s.pending_count > 0 && (
             <Card className="flex flex-wrap items-center gap-3 !p-4 border-high/40">
               <Repeat className="text-high" size={20} />
-              <p className="flex-1 text-sm min-w-48"><b>{s.pending_count} recurring payment{s.pending_count > 1 ? "s" : ""}</b> ({inr(s.pending_total)}) carried over from last month. Check the amounts, then confirm.</p>
+              <p className="flex-1 text-sm min-w-48">{(() => {
+                const review = s.pending_review_count ?? 0, recurring = s.pending_count - review;
+                const parts = [recurring > 0 && `${recurring} recurring payment${recurring > 1 ? "s" : ""} carried over from last month`,
+                  review > 0 && `${review} captured payment${review > 1 ? "s" : ""} to check`].filter(Boolean);
+                return <><b>{parts.join(" and ")}</b> ({inr(s.pending_total)}). They count once you confirm them.</>;
+              })()}</p>
               <Link to="/transactions?status=pending"><Btn variant="soft">Review</Btn></Link>
               <Btn onClick={confirmAll}>Confirm all</Btn>
             </Card>

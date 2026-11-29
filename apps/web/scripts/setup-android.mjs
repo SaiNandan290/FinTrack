@@ -106,6 +106,17 @@ if (!xml.includes("SmsReceiver")) {
   xml = xml.replace("</application>", receiver + "</application>");
   console.log("Manifest: added bank-SMS receiver");
 }
+// 4) no backups of app data: the payment queue, the dedupe key and the login session must not end up in Google Drive
+//    backups or be copied to another phone. (Android 12+ also needs the data-extraction rules for device-to-device transfer.)
+xml = xml.replace(/\s+android:allowBackup="(true|false)"/, "").replace(/\s+android:fullBackupContent="[^"]*"/, "").replace(/\s+android:dataExtractionRules="[^"]*"/, "");
+xml = xml.replace("<application", '<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"');
+const xmlDir = path.join("android", "app", "src", "main", "res", "xml");
+fs.mkdirSync(xmlDir, { recursive: true });
+const ex = ["root", "file", "database", "sharedpref", "external"].map((d) => `    <exclude domain="${d}" path="." />`).join("\n");
+fs.writeFileSync(path.join(xmlDir, "data_extraction_rules.xml"),
+  `<?xml version="1.0" encoding="utf-8"?>\n<data-extraction-rules>\n  <cloud-backup>\n${ex}\n  </cloud-backup>\n  <device-transfer>\n${ex}\n  </device-transfer>\n</data-extraction-rules>\n`);
+console.log("Manifest: app-data backup disabled (allowBackup=false + data-extraction rules)");
+
 xml = xml.replace(/\s+android:usesCleartextTraffic="(true|false)"/, "");
 if (dev) xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"');
 fs.writeFileSync(mf, xml);

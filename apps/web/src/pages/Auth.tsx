@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, ApiError, candidateUrls, getApiUrl, probeAll, setApiUrl, setTokens, testServer } from "../lib/api";
+import { api, ApiError, candidateUrls, getApiUrl, pinServer, probeAll, setApiUrl, setTokens, testServer } from "../lib/api";
 import { Btn, Field, Input } from "../components/ui";
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { isNative } from "../lib/native";
@@ -21,6 +21,7 @@ export default function Auth() {
     setBusy(true); setErr("");
     try {
       const t = await api.post<{ access_token: string; refresh_token: string }>(`/auth/${mode}`, { email, password });
+      await pinServer().catch(() => false); // remember this server's identity (protects automatic reconnects)
       setTokens(t.access_token, t.refresh_token);
     } catch (e) {
       if (e instanceof ApiError) setErr(e.errors?.[0]?.message ?? e.message);

@@ -7,7 +7,7 @@ import { Btn, Card, Empty, Input, Modal, MonthNav, PriorityBadge, Select, Skelet
 import { api, QueuedOffline } from "../lib/api";
 import { dayLabel, inr } from "../lib/format";
 import { useTxs } from "../lib/hooks";
-import { Tx } from "../lib/types";
+import { REVIEW_LABEL, Tx } from "../lib/types";
 
 export default function Transactions() {
   const { month } = useMonth();
@@ -60,7 +60,7 @@ export default function Transactions() {
                     <PriorityBadge p={t.priority} />
                     {t.is_recurring && <Repeat size={13} className="text-muted" aria-label="Recurring" />}
                     {t.source === "upi" && <Smartphone size={13} className="text-muted" aria-label="Captured from UPI" />}
-                    {t.status === "pending" && <span className="text-xs rounded-full bg-high/15 text-high px-2 py-0.5">needs confirming</span>}
+                    {t.status === "pending" && <span className="text-xs rounded-full bg-high/15 text-high px-2 py-0.5">{t.review_reason ? REVIEW_LABEL[t.review_reason] ?? "needs confirming" : "needs confirming"}</span>}
                   </div>
                   <p className="text-xs text-muted truncate">{[t.description, t.payment_method].filter(Boolean).join(" · ")}</p>
                 </div>

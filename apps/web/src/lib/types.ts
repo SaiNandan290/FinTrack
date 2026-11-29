@@ -7,7 +7,13 @@ export interface Tx {
   id: string; kind: "expense" | "income"; amount: number; category: string; payment_method: string; priority: Priority;
   priority_overridden: boolean; description: string | null; date: string; is_recurring: boolean;
   status: "confirmed" | "pending"; source: string; deleted: boolean; updated_at: string;
+  review_reason?: "new_sender" | "unclear_wording" | "possible_duplicate" | null;
 }
+export const REVIEW_LABEL: Record<string, string> = {
+  new_sender: "new SMS sender - check it's your bank",
+  unclear_wording: "unclear message - check it was a payment",
+  possible_duplicate: "maybe captured twice - delete one if so",
+};
 export interface TxInput {
   id?: string; kind: "expense" | "income"; amount: number; category: string; payment_method: string; priority?: Priority | null;
   apply_priority_to_category?: boolean; description?: string | null; date: string; is_recurring: boolean; status?: "confirmed" | "pending";
@@ -18,7 +24,7 @@ export interface Summary {
   month: string; income: number; income_source: string; expense: number; savings: number; savings_rate: number | null;
   transaction_count: number; by_category: CatRow[]; by_priority: Grouped[]; by_payment_method: Grouped[];
   daily: { date: string; amount: number }[]; budget_vs_actual: { category: string; limit: number; actual: number; used_pct: number | null }[];
-  pending_count: number; pending_total: number;
+  pending_count: number; pending_total: number; pending_review_count?: number;
   anomalies: { id: string; category: string; amount: number; date: string; typical: number; score: number }[];
 }
 export interface Trend {

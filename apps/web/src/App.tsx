@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import { MonthProvider, ToastProvider, useToast } from "./components/ui";
-import { flushQueue, hasSession, onAuthChange, onServerChange } from "./lib/api";
-import { watchUpi } from "./lib/upi";
+import { api, flushQueue, hasSession, onAuthChange, onServerChange, pinnedKey, pinServer } from "./lib/api";
+import { linkUpiAccount, watchUpi } from "./lib/upi";
 import Auth from "./pages/Auth";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
@@ -24,8 +24,14 @@ function Background() {
     flush();
     window.addEventListener("online", flush);
     const stopServer = onServerChange((u) => { toast(`Reconnected to the server at ${u}`, "info"); qc.invalidateQueries(); });
-    const stopUpi = watchUpi((n) => { toast(`${n} UPI payment${n > 1 ? "s" : ""} logged`, "info"); qc.invalidateQueries(); });
-    return () => { window.removeEventListener("online", flush); stopUpi(); stopServer(); };
+    // sessions from older versions: remember which server they belong to (used before any automatic address switch)
+    if (!pinnedKey()) pinServer().catch(() => {});
+    let stopUpi = () => {};
+    let alive = true;
+    const startUpi = () => { if (alive) stopUpi = watchUpi((n) => { toast(`${n} UPI payment${n > 1 ? "s" : ""} logged`, "info"); qc.invalidateQueries(); }); };
+    // link the phone's capture queue to this account first, so only this account's payments are uploaded
+    api.get<{ account_id: string }>("/auth/me").then((me) => linkUpiAccount(me.account_id)).catch(() => {}).finally(startUpi);
+    return () => { alive = false; window.removeEventListener("online", flush); stopUpi(); stopServer(); };
   }, [qc, toast]);
   return null;
 }

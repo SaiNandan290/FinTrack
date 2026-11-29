@@ -1,4 +1,5 @@
-# Render blueprint for the API. Create a free Postgres on Neon/Supabase and paste its URL into DATABASE_URL.
+# Render blueprint for the API. Create a free Postgres on Neon/Supabase and paste its URL into DATABASE_URL
+# (Render's free disk is wiped on every deploy, so do NOT use SQLite there).
 services:
   - type: web
     name: fintrack-api
@@ -9,9 +10,11 @@ services:
     plan: free
     envVars:
       - { key: ENV, value: prod }
-      - { key: SECRET_KEY, generateValue: true }
-      - { key: FIELD_ENCRYPTION_KEY, sync: false }   # python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"
-      - { key: DATABASE_URL, sync: false }
-      - { key: CORS_ORIGINS, sync: false }            # e.g. https://your-app.vercel.app,https://localhost,capacitor://localhost
+      - { key: SECRET_KEY, generateValue: true }      # signs logins; generated once by Render and kept
+      - { key: FIELD_ENCRYPTION_KEY, sync: false }   # REQUIRED: python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())" - back it up, data is unreadable without it
+      - { key: DATABASE_URL, sync: false }           # postgresql://...?sslmode=require
+      - { key: CORS_ORIGINS, sync: false }           # e.g. https://your-app.vercel.app,https://localhost,capacitor://localhost
+      - { key: TRUSTED_PROXY_HOPS, value: "1" }      # Render's proxy adds one X-Forwarded-For hop (real client IP for rate limits)
       - { key: GEMINI_API_KEY, sync: false }
+      - { key: LLM_DAILY_CAP, value: "1500" }        # server-wide AI calls per day; keep below your free quota
       - { key: SMTP_HOST, sync: false }

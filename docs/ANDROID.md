@@ -226,14 +226,19 @@ Some payment apps (BHIM, Google Pay on some phones) post nothing when a payment 
 |---|---|
 | Opt-in | off until you press *Turn on*; Android shows its own permission prompt |
 | Receive-only | only `RECEIVE_SMS` is requested; **`READ_SMS` is not**, so the app can never browse or search your inbox, only receive new messages |
-| Sender gate first | the sender ID is checked before the text is touched; only bank-style IDs (`VM-HDFCBK`, `AX-ICICIB-S`, `HDFCBK`) continue. Contacts, phone numbers, "Mom", OTP services etc. are dropped untouched (`BankSmsParser.isBankSender`, `SmsReceiver`) |
-| Strict content gate | must look like an outgoing debit with an amount; OTPs, credits, refunds, failed/pending messages are rejected |
+| Only Android can deliver | the receiver is declared with `android:permission="android.permission.BROADCAST_SMS"`, so other apps cannot send it fake "SMS" |
+| Sender gate first | the sender ID is checked before the text is touched. Phone numbers (contacts, people) and promotional senders (`-P`) are dropped untouched |
+| Built-in bank list | `BankHeaders.java` holds the registered sender codes of 40+ Indian banks and payments banks (IDFC FIRST `IDFCFB`, SBI, HDFC, ICICI, Axis, Kotak, PNB, BoB, Canara, Union, Yes, IndusInd, Federal, Paytm/Airtel/India Post Payments Bank, ...). Debits from these count **immediately**, from any of your accounts - you never choose a bank |
+| Other business senders | counted only if the message has the structure of a real bank alert (masked account/card number such as `A/c XX1234` **and** debit wording). The first payment from such a sender waits as *pending* ("new SMS sender - check it's your bank"); tap **Always trust this sender** in the capture log once and its payments count immediately from then on. Shop/wallet promos ("Rs 199 paid via Swiggy Money") are ignored |
+| Strict content gate | must look like an outgoing debit with an amount; OTPs, credits (including "transferred to your A/c"), refunds, failed/pending messages are rejected. Messages that only say "transferred to"/"trf to" (also used for money coming in) are captured but wait for your confirmation |
+| Same payment twice | a payment-app notification and the bank SMS for the same payment (same amount within 5 minutes) are recorded once. If the payee names clearly disagree, the second one is kept but marked "maybe captured twice" |
+| Linked to your account | queued payments belong to the FinTrack account that was signed in when they were captured. Another account signing in on the phone never sees or uploads them; deleting your account removes them from the phone |
 | Minimal extraction | only amount, receiver name and time. **Account digits and balance are never extracted.** The RRN is used only to build a de-duplication id |
 | Nothing stored from the text | parsed in memory; the raw SMS is never saved or logged. The capture log shows `sms:<sender-id>` + a result code only |
 | Keyed ids | id = HMAC-SHA256(random per-install secret, RRN). The server never sees the RRN and cannot reverse the id |
 | Server re-scrub | the API still rejects unknown fields and strips VPAs/phone numbers/digit runs from the receiver |
 
-**Honest limits.** `RECEIVE_SMS` is a broad Android permission: the operating system cannot restrict an app to "bank messages only". The restriction above is in FinTrack's code (open for you to audit: `SmsReceiver.java`, `BankSmsParser.java`), not enforced by Android. If you do not want that trade-off, leave it off. On Android 13+ a sideloaded app may need *Settings -> Apps -> FinTrack -> ⋮ -> Allow restricted settings* before Android lets you grant it. Google Play would reject this permission for a store release; sideloading is fine. Revoke at any time in Android settings or with *Turn off*.
+**Honest limits.** `RECEIVE_SMS` is a broad Android permission: the operating system cannot restrict an app to "bank messages only". To recognise a bank alert from a sender that is not on the built-in list, FinTrack has to look at the text of business (alphanumeric) senders in memory; it never stores it. The restriction above is in FinTrack's code (open for you to audit: `SmsReceiver.java`, `BankSmsParser.java`), not enforced by Android. If you do not want that trade-off, leave it off. On Android 13+ a sideloaded app may need *Settings -> Apps -> FinTrack -> ⋮ -> Allow restricted settings* before Android lets you grant it. Google Play would reject this permission for a store release; sideloading is fine. Revoke at any time in Android settings or with *Turn off*.
 
 **Using it**
 1. Re-run `npm run android:dev ...` (the manifest and Java code changed), press Run.
@@ -243,11 +248,25 @@ Some payment apps (BHIM, Google Pay on some phones) post nothing when a payment 
 
 **If it says "Ignored"**: bank SMS wording varies a lot. The parser is tested on illustrative HDFC / SBI / ICICI / Axis style messages written from memory, **not on your bank's real text**. Send me one of your SMS with the personal parts replaced (account digits, name, RRN, balance -> `XXXX`/`NAME`/`123456789012`/`0000`), keeping every other word and symbol, and I will tune it.
 
-Both capture routes can run together. A payment captured by a notification (no RRN) and by SMS could appear twice; if your payment apps send no notifications this cannot happen.
+Both capture routes can run together; the same payment seen by both is recorded once (see the table above).
 
 ## IDFC FIRST Bank
 * **What is verified:** nothing about IDFC's exact SMS wording, sender ID or Android package name. I could not find them online, so the parser is only tested on five *illustrative* IDFC-style layouts ("debited from your A/c XX1234 ... UPI txn to NAME (UPI Ref no ...)", "towards UPI payment to NAME", `handle@bank (NAME)`, `UPI/P2A/<rrn>/NAME/...`, `UPI-<rrn>-NAME`). Real messages may differ.
 * **Test with your real message, on the phone, safely:** More -> Settings -> UPI auto-capture -> Bank SMS capture -> **Test a bank message**. Paste an IDFC SMS and press **Check**. It runs on the phone only; nothing is saved, logged or sent. It tells you whether the message would be captured (amount, receiver, whether an RRN was found) or why it would be ignored.
-* **Share it with me safely:** the same box shows a **masked copy** (balance, 4+ digit numbers and the receiver name hidden, debit amount kept) with a *Copy masked message* button. Send me that, and I will tune the parser to IDFC's real layout.
-* **Sender ID:** the bank-style sender gate accepts IDs like `VK-IDFCFB` / `AX-IDFCFB-S`. After one real payment, the capture log shows the sender as `sms:<id>`; tell me what it is.
+* **Share it with me safely:** the same box shows a **masked copy** (every number except the debit amount, UPI IDs, the receiver and other names hidden) with a *Copy masked message* button. Send me that, and I will tune the parser to IDFC's real layout.
+* **Sender ID:** IDFC FIRST's registered codes (`IDFCFB`, `IDFCBK`, ...) are on the built-in list, with any operator prefix/suffix (`JD-IDFCFB-S`, `AX-IDFCFB`). Type the sender shown in your SMS app into the tester's *Sender* box to see how it would be treated. If your messages come from a code that is not listed, the first payment waits for you; tap **Always trust this sender**.
 * **IDFC app notifications:** `com.idfcfirstbank.optimus` is in the built-in app list but is from memory and unverified. If the IDFC app posts a debit notification (try enabling transaction alerts in its notification settings), the capture log will show the real package name, with an **Allow this app** button if it differs.
+
+## Release build for everyday use (recommended once the API is deployed)
+`npm run android:dev` / Android Studio's Run button make **debug** builds: they can be inspected over USB (including the app's stored session), allow plain http, and let the notification reader look at other apps to help you find payment apps. For daily use install a signed **release** build that talks to your deployed https API:
+```bash
+keytool -genkeypair -v -keystore fintrack-release.jks -alias fintrack -keyalg RSA -keysize 4096 -validity 10000   # once; keep the file + passwords safe
+# set FINTRACK_KEYSTORE, FINTRACK_KEYSTORE_PASS, FINTRACK_KEY_ALIAS, FINTRACK_KEY_PASS (see scripts/android-release.mjs)
+npm run android:release -- --api https://your-api.example.com
+adb uninstall app.fintrack.mobile    # only if a debug build is installed (different signature)
+adb install android/app/build/outputs/apk/release/app-release-signed.apk
+```
+Every build (debug and release) now turns **off Android backup** of FinTrack's data (`allowBackup=false` + data-extraction rules), so the payment queue and your session are never copied to Google Drive backups or to a new phone.
+
+## Server identity (why "Find my PC" may refuse an address)
+After you log in, the app remembers your server's public key. Before it switches to a different address automatically (PC got a new IP, USB reconnect, a remembered address), the new address must sign a random challenge with the matching private key (`GET /health/identity`). Another device on the Wi-Fi that merely answers like FinTrack never receives your session. If you reset the server's key (deleted `apps/api/.dev-secret` or changed `SECRET_KEY`), "Find my PC" says the server is different and offers *use it and sign in again*.

@@ -2,18 +2,27 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export interface UpiLogEntry { ts: number; pkg: string; result: string }
-export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI" }
+export type ReviewReason = "new_sender" | "unclear_wording" | "possible_duplicate";
+export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI"; channel?: "notification" | "sms"; review?: ReviewReason }
+export interface SmsTestResult {
+  result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean;
+  sender?: "known" | "new" | "not_bank" | "ignored"; review?: ReviewReason;
+}
 export interface NativeApi {
   isAccessGranted(): Promise<{ granted: boolean }>;
   openAccessSettings(): Promise<void>;
-  getPending(): Promise<{ events: UpiEvent[] }>;
-  clearPending(o: { ids: string[] }): Promise<void>;
-  getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number }>;
+  setOwner(o: { owner: string }): Promise<void>;
+  getPending(o: { owner: string }): Promise<{ events: UpiEvent[] }>;
+  clearPending(o: { owner: string; ids: string[] }): Promise<void>;
+  purgeOwner(o: { owner: string }): Promise<void>;
+  getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number; trustedSenders?: string[] }>;
   clearLog(): Promise<void>;
   getAllowedApps(): Promise<{ apps: string[] }>;
   allowApp(o: { pkg: string }): Promise<void>;
   removeApp(o: { pkg: string }): Promise<void>;
-  testSms(o: { text: string }): Promise<{ result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean }>;
+  trustSender(o: { sender: string }): Promise<void>;
+  untrustSender(o: { sender: string }): Promise<void>;
+  testSms(o: { text: string; sender?: string }): Promise<SmsTestResult>;
   getSmsStatus(): Promise<{ granted: boolean; enabled: boolean }>;
   requestSmsPermission(): Promise<{ granted: boolean; enabled: boolean }>;
   setSmsEnabled(o: { enabled: boolean }): Promise<{ granted: boolean; enabled: boolean }>;
