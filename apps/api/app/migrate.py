@@ -10,8 +10,19 @@ log = logging.getLogger("fintrack.migrate")
 
 # table -> [(column, DDL type, default SQL or None)]
 ADD_COLUMNS = {
-    "users": [("token_key", "VARCHAR(32)", None), ("account_id", "VARCHAR(36)", None), ("ai_enabled", "BOOLEAN", "FALSE")],
-    "transactions": [("review_reason", "VARCHAR(30)", None)],
+    "users": [("token_key", "VARCHAR(32)", None), ("account_id", "VARCHAR(36)", None), ("ai_enabled", "BOOLEAN", "FALSE"),
+              ("learn_categories", "BOOLEAN", "TRUE")],
+    "transactions": [("review_reason", "VARCHAR(30)", None), ("category_source", "VARCHAR(10)", None)],
+}
+
+# One-time fill when a column is first added. Spends typed in by hand and imported files carry the user's own
+# categories; captured UPI payments were categorised automatically (their earlier edits can't be told apart).
+BACKFILL = {
+    ("transactions", "category_source"): [
+        "UPDATE transactions SET category_source = 'user' WHERE source = 'manual'",
+        "UPDATE transactions SET category_source = 'import' WHERE source = 'import'",
+        "UPDATE transactions SET category_source = 'auto' WHERE source = 'upi'",
+    ],
 }
 
 
@@ -26,6 +37,8 @@ def run(engine: Engine) -> None:
             for name, ddl, default in cols:
                 if name not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}" + (f" DEFAULT {default}" if default else "")))
+                    for stmt in BACKFILL.get((table, name), []):
+                        conn.execute(text(stmt))
                     log.info("migration: added %s.%s", table, name)
         if "users" in tables:
             # every existing user gets their own random token key + account id (old tokens stop working -> log in again)

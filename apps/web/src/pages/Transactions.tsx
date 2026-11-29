@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Repeat, Smartphone, Trash2 } from "lucide-react";
+import { Pencil, Plus, Repeat, Smartphone, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { TxForm } from "../components/TxForm";
@@ -60,6 +60,7 @@ export default function Transactions() {
                     <PriorityBadge p={t.priority} />
                     {t.is_recurring && <Repeat size={13} className="text-muted" aria-label="Recurring" />}
                     {t.source === "upi" && <Smartphone size={13} className="text-muted" aria-label="Captured from UPI" />}
+                    {t.category_source === "learned" && <span title="Category learned from your earlier choices" className="inline-flex"><Sparkles size={13} className="text-brand" aria-label="Category learned from your earlier choices" /></span>}
                     {t.status === "pending" && <span className="text-xs rounded-full bg-high/15 text-high px-2 py-0.5">{t.review_reason ? REVIEW_LABEL[t.review_reason] ?? "needs confirming" : "needs confirming"}</span>}
                   </div>
                   <p className="text-xs text-muted truncate">{[t.description, t.payment_method].filter(Boolean).join(" · ")}</p>

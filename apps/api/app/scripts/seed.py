@@ -38,7 +38,8 @@ def main():
         for r in recs:
             cat = normalize_category(r["category"] or categorize(r["description"]) or MISC)
             db.add(Transaction(user_id=user.id, kind=r["kind"], amount=r["amount"], category=cat, payment_method=r["payment_method"],
-                               priority=resolve_priority(cat, rules), description=r["description"], date=r["date"], source="import"))
+                               priority=resolve_priority(cat, rules), description=r["description"], date=r["date"], source="import",
+                               category_source="import" if r["category"] else "auto"))
         db.commit()
     print(f"mapping={mapping}\nimported={len(recs)} skipped={len(errors)}  login: {a.email} / {a.password}")
 

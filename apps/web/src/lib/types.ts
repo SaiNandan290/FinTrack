@@ -8,6 +8,7 @@ export interface Tx {
   priority_overridden: boolean; description: string | null; date: string; is_recurring: boolean;
   status: "confirmed" | "pending"; source: string; deleted: boolean; updated_at: string;
   review_reason?: "new_sender" | "unclear_wording" | "possible_duplicate" | null;
+  category_source?: "user" | "import" | "learned" | "auto" | null;
 }
 export const REVIEW_LABEL: Record<string, string> = {
   new_sender: "new SMS sender - check it's your bank",
@@ -48,4 +49,10 @@ export interface ChatReply { answer: string; sources: ChatSource[]; provider: st
 export interface ImportPreview {
   filename: string; rows: number; columns: string[]; mapping: Record<string, string | null>; suggested_mode: "transactions" | "budget";
   llm_used: boolean; ignored_columns: string[]; sample: string[][];
+}
+export interface LearningEval {
+  labels: number; method: string; builtin_rules_accuracy: number | null; personalised_accuracy: number | null;
+  answered_from_memory: number | null; answered_by_model: number | null; note: string | null;
+  learning_curve: { after_labels: number; accuracy_last_25: number }[];
+  per_category: { category: string; n: number; personal_correct: number; builtin_correct: number }[];
 }

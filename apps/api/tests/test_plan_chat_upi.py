@@ -191,5 +191,9 @@ def test_user_chosen_category_is_never_overridden_by_the_merchant_name(client, a
     assert client.post("/transactions", json={**base, "category": "Miscellaneous"}, headers=auth).json()["category"] == "Miscellaneous"
     # offline replay of an edit (POST with an existing id) also keeps the choice
     assert client.post("/transactions", json={**base, "id": t["id"], "category": "Miscellaneous"}, headers=auth).json()["category"] == "Miscellaneous"
-    # only "no real choice" on a new spend is auto-detected from the note
-    assert client.post("/transactions", json={**base, "category": "Uncategorized"}, headers=auth).json()["category"] == "Subscriptions"
+    # only "no real choice" on a new spend is auto-detected: Netflix now follows the user's own earlier choice...
+    r = client.post("/transactions", json={**base, "category": "Uncategorized"}, headers=auth).json()
+    assert (r["category"], r["category_source"]) == ("Miscellaneous", "learned")
+    # ...while a receiver the user never categorised still uses the built-in rules
+    r = client.post("/transactions", json={**base, "description": "Spotify", "category": "Uncategorized"}, headers=auth).json()
+    assert (r["category"], r["category_source"]) == ("Subscriptions", "auto")

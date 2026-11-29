@@ -15,6 +15,7 @@
 * Logs: only signed-in activity, auth attempts and server errors are written to the database; anonymous noise goes to stdout; request logs older than `APP_LOG_RETENTION_DAYS` are deleted daily. Account deletion removes the user's logs too.
 * E-mail: STARTTLS with certificate verification; monthly e-mails are opt-in.
 * Web: Content-Security-Policy (`script-src 'self'`), HSTS, frame/sniffing/referrer headers (`vercel.json`); API adds HSTS in production. Docs/OpenAPI disabled in prod, container runs as non-root.
+* Personal categoriser (`services/personal_categorizer.py`): learns only from categories the user picked or imported (`category_source` "user"/"import"), never from its own guesses or from captured payments, so a fake SMS/notification cannot train it. It is rebuilt in memory per request from the user's own rows (bounded to 3,000), stores nothing new (receiver names stay encrypted in `transactions.description`), writes no model files (no pickle), keeps no cross-user cache, logs no names, and its evaluation returns counts only. Clients cannot set `category_source` (strict schemas). Can be switched off per user.
 * Supply chain: CI runs `pip-audit` and `npm audit` and fails on known-vulnerable dependencies.
 
 **Known gaps / trade-offs**
@@ -22,6 +23,7 @@
 * Rate limits and AI quotas are per process; use Redis if you run several instances.
 * Development builds use plain http on your Wi-Fi (anyone on the same network can read that traffic). Use them on a network you trust, and a release build with an https API for everyday use.
 * To recognise bank alerts from senders that are not on the built-in list, the app reads business (alphanumeric) SMS in memory (never stored).
+* The optional Kaggle-trained categoriser (`ml/artifacts/categorizer.joblib`) is loaded with joblib, i.e. pickle: only use a file you trained yourself and keep it read-only. The personalised categoriser does not use pickle.
 * No e-mail verification or password reset flow yet; registering with a taken e-mail returns 409 (reveals that the address has an account).
 * On Google Play, SMS permissions are limited to default SMS/phone/assistant apps and notification-listener access needs review. Sideloading works for a personal project.
 

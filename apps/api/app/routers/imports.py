@@ -13,8 +13,8 @@ from ..schemas import ImportCommit
 from ..security import quota_available, user_quota
 from ..services import importer as imp
 from ..services import llm
-from ..services.categorizer import categorize
-from ..services.priority import MISC, normalize_category, resolve_priority, user_rules
+from ..services import personal_categorizer as pc
+from ..services.priority import normalize_category, resolve_priority, user_rules
 
 router = APIRouter(prefix="/import", tags=["import"])
 
@@ -87,6 +87,7 @@ def commit(file: UploadFile = File(...), payload: str = Form(..., max_length=500
     except imp.ImportError_ as e:
         raise HTTPException(422, str(e))
     rules = user_rules(db, user.id)
+    learner = pc.build(db, user) if any(not r["category"] for r in recs) else None
     existing = set()
     if recs:
         lo, hi = min(r["date"] for r in recs), max(r["date"] for r in recs)
@@ -95,14 +96,17 @@ def commit(file: UploadFile = File(...), payload: str = Form(..., max_length=500
             existing.add((t.date, round(t.amount, 2), t.kind, t.category.lower(), (t.description or "").lower()))
     added = dupes = 0
     for r in recs:
-        cat = normalize_category(r["category"] or categorize(r["description"]) or MISC)
+        if r["category"]:
+            cat, cat_source = normalize_category(r["category"]), "import"  # the user's own label from their file
+        else:
+            cat, cat_source = pc.categorize_for(learner, r["description"])
         key = (r["date"], r["amount"], r["kind"], cat.lower(), (r["description"] or "").lower())
         if key in existing:
             dupes += 1
             continue
         db.add(Transaction(user_id=user.id, kind=r["kind"], amount=r["amount"], category=cat,
                            payment_method=r["payment_method"], priority=resolve_priority(cat, rules),
-                           description=r["description"], date=r["date"], source="import"))
+                           description=r["description"], date=r["date"], source="import", category_source=cat_source))
         added += 1
     db.commit()
     audit(db, user.id, "import_transactions", f"{added} added, {dupes} duplicates, {len(errors)} skipped")

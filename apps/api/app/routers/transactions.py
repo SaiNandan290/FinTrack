@@ -11,8 +11,8 @@ from ..deps import current_user
 from ..models import CategoryPriority, Transaction, User, utcnow
 from ..schemas import ConfirmIn, SyncOut, TxIn, TxOut, TxPatch
 from ..services import analytics as an
-from ..services.categorizer import categorize
-from ..services.priority import MISC, normalize_category, resolve_priority, user_rules
+from ..services import personal_categorizer as pc
+from ..services.priority import normalize_category, resolve_priority, user_rules
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -42,11 +42,12 @@ def _owned(db: Session, user: User, tx_id: str) -> Transaction:
 _AUTO_WORDS = {"", "auto", "uncategorized", "uncategorised", "unknown", "none", "other", "others"}
 
 
-def _resolve_category(raw: str, description: str | None, *, allow_auto: bool) -> str:
-    """The user's category wins. Only a brand-new spend with no real category is auto-categorised from its note."""
+def _resolve_category(db: Session, user: User, raw: str, description: str | None, *, allow_auto: bool) -> tuple[str, str]:
+    """(category, category_source). The user's category wins. Only a brand-new spend with no real category is
+    categorised automatically: first from the user's own past choices, then the built-in rules."""
     if allow_auto and (raw or "").strip().lower() in _AUTO_WORDS:
-        return categorize(description) or MISC
-    return normalize_category(raw)
+        return pc.categorize_for(pc.build(db, user), description)
+    return normalize_category(raw), "user"
 
 
 @router.post("", response_model=TxOut, status_code=201)
@@ -60,10 +61,10 @@ def upsert(body: TxIn, response: Response, user: User = Depends(current_user), d
     existing = db.get(Transaction, tx_id)
     if existing and existing.user_id != user.id:
         raise HTTPException(409, "id already in use")
-    category = _resolve_category(body.category, body.description, allow_auto=existing is None)
+    category, cat_source = _resolve_category(db, user, body.category, body.description, allow_auto=existing is None)
     rules = user_rules(db, user.id)
     t = existing or Transaction(id=tx_id, user_id=user.id, source="manual")
-    t.kind, t.amount, t.category = body.kind, round(body.amount, 2), category
+    t.kind, t.amount, t.category, t.category_source = body.kind, round(body.amount, 2), category, cat_source
     t.payment_method, t.description, t.date = body.payment_method.lower(), body.description, body.date
     t.is_recurring, t.status, t.deleted, t.updated_at = body.is_recurring, body.status, False, utcnow()
     if body.status == "confirmed":
@@ -144,7 +145,7 @@ def patch(tx_id: str, body: TxPatch, user: User = Depends(current_user), db: Ses
     apply_cat = data.pop("apply_priority_to_category", False)
     pri = data.pop("priority", None)
     if "category" in data:
-        data["category"] = _resolve_category(data["category"], data.get("description", t.description), allow_auto=False)
+        data["category"], data["category_source"] = _resolve_category(db, user, data["category"], data.get("description", t.description), allow_auto=False)
     if "payment_method" in data:
         data["payment_method"] = data["payment_method"].lower()
     if "amount" in data:

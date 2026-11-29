@@ -5,6 +5,7 @@ import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, getApiUrl, logout, pinServer, setApiUrl, testServer, verifyServer } from "../lib/api";
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { Native } from "../lib/native";
+import type { LearningEval } from "../lib/types";
 import { testSms, allowApp, allowedApps, clearUpiLog, disableSms, enableSms, forgetUpiAccount, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, trustSender, untrustSender, upiAccess, upiDiagnostics, UpiLogEntry, SmsTestResult } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
@@ -25,7 +26,10 @@ const RESULT_LABEL: Record<string, string> = {
 const METRIC_LABEL: Record<string, string> = { accuracy: "Correct answers", hallucination_rate: "Invented numbers", groundedness: "Backed by your data", relevance: "On topic", refusal_accuracy: "Declined off-topic", median_latency_ms: "Median speed (ms)" };
 
 export default function Settings() {
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ email: string; email_notifications: boolean; account_id: string; ai_enabled: boolean }>("/auth/me") });
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ email: string; email_notifications: boolean; account_id: string; ai_enabled: boolean; learn_categories: boolean }>("/auth/me") });
+  const learning = useQuery({ queryKey: ["learning"], queryFn: () => api.get<{ enabled: boolean; labels: number; receivers: number; categories: number; model_ready: boolean }>("/plan/learning") });
+  const [lev, setLev] = useState<LearningEval | null>(null);
+  const [levBusy, setLevBusy] = useState(false);
   const audit = useQuery({ queryKey: ["audit"], queryFn: () => api.get<{ ts: string; action: string; detail: string }[]>("/account/audit") });
   const qc = useQueryClient();
   const toast = useToast();
@@ -189,6 +193,24 @@ export default function Settings() {
           </details>
         </Card>
       )}
+
+      <Card className="space-y-3">
+        <h2 className="font-display text-lg">Learning your categories</h2>
+        <p className="text-sm text-muted">When you pick or change a spend's category (or import a file with categories), FinTrack remembers it for that receiver and learns your style, so new payments - including captured UPI payments - get <b className="text-text">your</b> category instead of a generic guess. Your own choices always come first; the built-in merchant list is only the fallback. Spends it categorised this way show a <span className="text-brand">✦</span> mark. This runs only on your FinTrack server, from your own data: nothing is sent anywhere, and nothing is learned from payments you never touched.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={me.data?.learn_categories ?? true} onChange={async (e) => { await api.patch("/auth/me", { learn_categories: e.target.checked }); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["learning"] }); }} /> Learn from my category choices</label>
+        {learning.data && <p className="text-xs text-muted">Learned from <b className="text-text">{learning.data.labels}</b> of your choices · {learning.data.receivers} receivers remembered · {learning.data.model_ready ? "guessing for new receivers is on" : `guessing for new receivers starts after ${10} choices in 2+ categories`}</p>}
+        <Btn variant="soft" disabled={levBusy || !learning.data?.labels} onClick={async () => { setLevBusy(true); try { setLev(await api.post<LearningEval>("/plan/learning/evaluate")); } catch (e) { toast(e instanceof ApiError ? e.message : "Evaluation failed", "err"); } finally { setLevBusy(false); } }}>{levBusy ? "Measuring…" : "Measure how well it learns"}</Btn>
+        {lev && (
+          <div className="space-y-2 text-sm">
+            <p className="text-xs text-muted">{lev.labels} of your categorised spends, oldest first: each one is predicted using only the choices you made before it.{lev.note ? ` ${lev.note}` : ""}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-ink/50 p-3"><p className="text-xs text-muted">Built-in rules alone</p><p className="font-display text-xl num">{lev.builtin_rules_accuracy == null ? "–" : `${Math.round(lev.builtin_rules_accuracy * 100)}%`}</p></div>
+              <div className="rounded-2xl bg-ink/50 p-3"><p className="text-xs text-muted">With your learning</p><p className="font-display text-xl num text-low">{lev.personalised_accuracy == null ? "–" : `${Math.round(lev.personalised_accuracy * 100)}%`}</p></div>
+            </div>
+            {lev.learning_curve.length > 1 && <p className="text-xs text-muted">Accuracy over time: {lev.learning_curve.map((c) => `${Math.round(c.accuracy_last_25 * 100)}%`).join(" → ")} (each step = 25 more choices)</p>}
+          </div>
+        )}
+      </Card>
 
       <Card className="space-y-3">
         <h2 className="font-display text-lg">Check the assistant's accuracy</h2>

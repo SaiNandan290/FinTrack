@@ -10,7 +10,9 @@ from ..schemas import BudgetIn, GoalIn, GoalOut, IncomeIn, PriorityRuleIn
 from ..services import analytics as an
 from ..config import get_settings
 from ..security import quota_available
+from ..security import user_quota
 from ..services import llm, optimizer
+from ..services import personal_categorizer as pc
 from ..services.priority import default_priority, normalize_category, user_rules
 from ..services.rollover import ensure_current, rollover
 
@@ -150,3 +152,20 @@ def manual_rollover(month: str | None = MonthQ, user: User = Depends(current_use
     month = month or an.current_month()
     created = rollover(db, user.id, month)
     return {"month": month, "created": len(created), "ids": [t.id for t in created]}
+
+
+@router.get("/learning")
+def learning_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """How much FinTrack has learned from your own category choices (counts only)."""
+    user_quota(user.id, "learning", per_min=20)
+    lr = pc.build(db, user)
+    return {"enabled": user.learn_categories is not False, "labels": lr.labels, "receivers": len(lr.memory),
+            "categories": len(lr.model.class_docs),
+            "model_ready": lr.model.n >= pc.MIN_EXAMPLES_FOR_MODEL and len(lr.model.class_docs) >= 2}
+
+
+@router.post("/learning/evaluate")
+def learning_evaluate(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Accuracy of built-in rules vs. your personalised categoriser on your own labelled spends (no names returned)."""
+    user_quota(user.id, "learning_eval", per_min=2, per_day=30)
+    return pc.evaluate(db, user)

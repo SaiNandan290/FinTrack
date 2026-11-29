@@ -72,5 +72,7 @@ def prefs(body: UserPrefs, user: User = Depends(current_user), db: Session = Dep
     if body.ai_enabled is not None and body.ai_enabled != user.ai_enabled:
         user.ai_enabled = body.ai_enabled
         audit(db, user.id, "ai_consent", "on" if body.ai_enabled else "off")
+    if body.learn_categories is not None:
+        user.learn_categories = body.learn_categories
     db.commit()
     return user

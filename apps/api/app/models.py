@@ -33,6 +33,8 @@ class User(Base):
     account_id: Mapped[str] = mapped_column(String(36), default=lambda: str(uuid.uuid4()), unique=True)
     # The user agreed that questions and the data needed to answer them may be sent to the AI provider.
     ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Learn categories from this user's own choices (processed on the server only, never sent anywhere).
+    learn_categories: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class Transaction(Base):
@@ -51,6 +53,10 @@ class Transaction(Base):
     status: Mapped[str] = mapped_column(String(10), default="confirmed")  # confirmed | pending
     source: Mapped[str] = mapped_column(String(10), default="manual")  # manual|import|upi|rollover
     review_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)  # why a captured payment needs a look
+    # Who chose the category: "user" (picked/edited by the user), "import" (from the user's own file),
+    # "learned" (suggested from the user's past choices), "auto" (keyword rules / capture), None (rollover, legacy).
+    # Only "user" and "import" are used to learn from (services/personal_categorizer.py).
+    category_source: Mapped[str | None] = mapped_column(String(10), nullable=True)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, index=True)

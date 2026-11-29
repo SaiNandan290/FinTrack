@@ -45,11 +45,13 @@ class UserOut(BaseModel):
     email_notifications: bool
     account_id: str
     ai_enabled: bool
+    learn_categories: bool
 
 
 class UserPrefs(Strict):
     email_notifications: bool | None = None
     ai_enabled: bool | None = None
+    learn_categories: bool | None = None
 
 
 # ---- transactions
@@ -105,6 +107,7 @@ class TxOut(BaseModel):
     deleted: bool
     updated_at: datetime
     review_reason: str | None = None
+    category_source: str | None = None
 
 
 class SyncOut(BaseModel):

@@ -9,6 +9,8 @@
 
 **On your phone** (Android app, only if you turn the features on): payment-app notifications and bank SMS are read on the phone to find payments; their text is never stored or sent. Captured payments wait in app-private storage, linked to your account, until they are uploaded. The app's data is excluded from Android backups.
 
+**Learning your categories.** When you pick or change a category, FinTrack uses that choice to categorise later payments to the same receiver (and similar ones). This happens only on the FinTrack server from your own data; nothing is sent to anyone and no separate copy is kept. You can turn it off in Settings.
+
 **AI assistant (optional, off until you enable it).** When on, your question and the figures needed to answer it (totals, categories, amounts, dates and notes of matching transactions) are sent to the AI provider configured on the server (Google Gemini or Groq). On free plans the provider may use this data to improve its services; see their terms. Your e-mail, account numbers and UPI IDs are never sent. You can switch it off in Settings at any time.
 
 **E-mail.** Only if you opt in: a monthly message listing recurring payments carried into the new month.
