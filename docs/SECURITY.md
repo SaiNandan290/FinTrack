@@ -16,6 +16,7 @@
 * E-mail: STARTTLS with certificate verification; monthly e-mails are opt-in.
 * Web: Content-Security-Policy (`script-src 'self'`), HSTS, frame/sniffing/referrer headers (`vercel.json`); API adds HSTS in production. Docs/OpenAPI disabled in prod, container runs as non-root.
 * Personal categoriser (`services/personal_categorizer.py`): learns only from categories the user picked or imported (`category_source` "user"/"import"), never from its own guesses or from captured payments, so a fake SMS/notification cannot train it. It is rebuilt in memory per request from the user's own rows (bounded to 3,000), stores nothing new (receiver names stay encrypted in `transactions.description`), writes no model files (no pickle), keeps no cross-user cache, logs no names, and its evaluation returns counts only. Clients cannot set `category_source` (strict schemas). Can be switched off per user.
+* Admin area (`/admin/*`, `docs/ADMIN.md`): logs and testing tools are restricted to `is_admin` accounts (403 for others; the old user endpoints were removed). The flag cannot be set through the API; it is granted by a server command or a one-time `ADMIN_BOOTSTRAP_TOKEN` claim (only while no admin exists, constant-time comparison, password re-entry, 12+ character password, per-IP and per-user rate limits, audited). Admin endpoints expose technical logs only - no other user's financial data, notes, chats or e-mail; filters are validated and bounded.
 * Supply chain: CI runs `pip-audit` and `npm audit` and fails on known-vulnerable dependencies.
 
 **Known gaps / trade-offs**

@@ -14,7 +14,7 @@ from . import migrate
 from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .models import AppLog, Transaction, utcnow
-from .routers import account, analytics, auth, chat, imports, plan, transactions, upi
+from .routers import account, admin, analytics, auth, chat, imports, plan, transactions, upi
 from .services import identity, scheduler
 
 log = logging.getLogger("fintrack")
@@ -110,8 +110,11 @@ async def request_context(request: Request, call_next):
     uid = request.state.user_id
     # Persist: everything a signed-in user does, server errors, and sign-in activity. Anonymous noise (scanners,
     # 404s, CORS preflights) only goes to stdout, so nobody can fill the database without an account.
-    if path != "/health" and not path.startswith("/health/") and (
-            uid is not None or response.status_code >= 500 or path.startswith("/auth/")):
+    # Anonymous requests are stored only for the three sign-in endpoints (POST, rate-limited per IP) and server
+    # errors - not for other /auth/... paths or CORS preflights, which have no rate limit.
+    signin = request.method == "POST" and path in ("/auth/login", "/auth/register", "/auth/refresh")
+    if path != "/health" and not path.startswith("/health/") and request.method != "OPTIONS" and (
+            uid is not None or response.status_code >= 500 or signin):
         await run_in_threadpool(_write_log, "INFO" if response.status_code < 400 else "WARN", rid, uid, request.method,
                                 path, response.status_code, ms)
     elif response.status_code >= 400 and path != "/health":
@@ -141,5 +144,5 @@ def health_identity(nonce: str = Query(..., min_length=32, max_length=128)):
     return {"key": identity.public_key_b64(), "sig": identity.sign(nonce)}
 
 
-for r in (auth, transactions, imports, plan, analytics, upi, chat, account):
+for r in (auth, transactions, imports, plan, analytics, upi, chat, account, admin):
     app.include_router(r.router)

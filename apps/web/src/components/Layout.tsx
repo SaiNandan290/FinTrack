@@ -1,7 +1,8 @@
-import { Bot, CloudOff, FileUp, LayoutDashboard, ListChecks, PieChart, Settings, Target } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Bot, CloudOff, FileUp, LayoutDashboard, ListChecks, PieChart, Settings, ShieldCheck, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { queuedCount } from "../lib/api";
+import { api, queuedCount } from "../lib/api";
 import { cx } from "./ui";
 
 const NAV = [
@@ -16,6 +17,8 @@ const NAV = [
 
 export default function Layout() {
   const [q, setQ] = useState(queuedCount());
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ is_admin: boolean }>("/auth/me") });
+  const nav = me.data?.is_admin ? [...NAV, { to: "/admin", label: "Admin", icon: ShieldCheck, desktopOnly: true }] : NAV;
   useEffect(() => { const t = setInterval(() => setQ(queuedCount()), 2000); return () => clearInterval(t); }, []);
   return (
     <div className="min-h-dvh md:flex">
@@ -24,7 +27,7 @@ export default function Layout() {
           <img src="/icon.svg" alt="" className="size-9" />
           <span className="font-display text-xl font-semibold">FinTrack</span>
         </div>
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx("flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition", isActive ? "bg-raised text-text" : "text-muted hover:text-text hover:bg-surface")}>
             <n.icon size={18} /> {n.label}
           </NavLink>

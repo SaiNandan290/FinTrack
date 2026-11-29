@@ -3,7 +3,7 @@
 ## How to produce the numbers for your report
 1. Get the real dataset (see `ml/README.md`) and run `eda.py`, `train_categorizer.py`, `train_anomaly.py`, `forecast.py`. Metrics are written to `ml/reports/*.json`.
 2. Seed a demo account: `python -m app.scripts.seed --file "<dataset>.csv"`, add income + a goal in the app.
-3. Set `GEMINI_API_KEY` (or `GROQ_API_KEY`) and press **Settings → Run quality check** (or `POST /chat/eval`). Results are stored in `llm_eval_results`.
+3. Set `GEMINI_API_KEY` (or `GROQ_API_KEY`) and sign in as the administrator and press **Admin → Run quality check** (or `POST /admin/ai/eval`; it runs on the admin's own data). Results are stored in `llm_eval_results`.
 4. Repeat step 3 with no key to get the offline rule-based baseline for comparison.
 
 ## Models and metrics

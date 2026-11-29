@@ -31,6 +31,12 @@ def current_user(
     return user
 
 
+def require_admin(user: User = Depends(current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Administrators only")
+    return user
+
+
 def audit(db: Session, user_id: int | None, action: str, detail: str | None = None) -> None:
     db.add(AuditLog(user_id=user_id, action=action, detail=(detail or "")[:300]))
     db.commit()

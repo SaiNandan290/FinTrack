@@ -55,10 +55,10 @@ def test_groq_tool_loop(monkeypatch):
     assert sent[0][1]["Authorization"] == "Bearer g-key"
 
 
-def test_status_ping_and_notice_without_key(client, auth):
+def test_status_ping_and_notice_without_key(client, auth, admin):
     st = client.get("/chat/status", headers=auth).json()
-    assert st["configured"] is False and st["provider"] == "none"
-    assert client.post("/chat/ping", headers=auth).json()["ok"] is False
+    assert st["configured"] is False and st["provider"] == "none" and "gemini_key_set" not in st
+    assert client.post("/admin/ai/ping", headers=admin).json()["ok"] is False
     r = client.post("/chat", json={"message": "How much did I spend this month?"}, headers=auth).json()
     assert r["provider"] == "offline" and "not connected" in r["notice"]
 

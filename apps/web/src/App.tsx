@@ -5,6 +5,7 @@ import Layout from "./components/Layout";
 import { MonthProvider, ToastProvider, useToast } from "./components/ui";
 import { api, flushQueue, hasSession, onAuthChange, onServerChange, pinnedKey, pinServer } from "./lib/api";
 import { linkUpiAccount, watchUpi } from "./lib/upi";
+import Admin from "./pages/Admin";
 import Auth from "./pages/Auth";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
@@ -53,6 +54,7 @@ function Shell() {
             <Route path="chat" element={<Chat />} />
             <Route path="import" element={<Import />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="admin" element={<Admin />} />
             <Route path="*" element={<Dashboard />} />
           </Route>
         </Routes>

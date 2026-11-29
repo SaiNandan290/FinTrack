@@ -46,6 +46,7 @@ class UserOut(BaseModel):
     account_id: str
     ai_enabled: bool
     learn_categories: bool
+    is_admin: bool = False
 
 
 class UserPrefs(Strict):

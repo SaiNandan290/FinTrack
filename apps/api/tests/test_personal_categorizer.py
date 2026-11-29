@@ -69,11 +69,12 @@ def test_switching_learning_off(client, auth):
     assert ingest(client, auth, "Zepto")[0]["category"] == "Snacks"
 
 
-def test_evaluation_reports_counts_only(client, auth):
+def test_evaluation_reports_counts_only(client, admin):
+    auth = admin  # evaluation is an admin tool, run on the admin's own data
     for i in range(12):
         add(client, auth, f"Dosa Corner {i % 3}", "Breakfast")
         add(client, auth, f"Metro Card {i % 3}", "Commute")
-    r = client.post("/plan/learning/evaluate", headers=auth).json()
+    r = client.post("/admin/learning/evaluate", headers=auth).json()
     assert r["labels"] == 24 and r["personalised_accuracy"] > r["builtin_rules_accuracy"]
     text = str(r).lower()
     assert "dosa" not in text and "metro card" not in text  # no receiver names in the output

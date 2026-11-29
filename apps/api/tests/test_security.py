@@ -124,8 +124,13 @@ def test_xlsx_zip_bomb_rejected(client, auth):
 def test_anonymous_requests_do_not_fill_the_log_table(client):
     for _ in range(30):
         client.get("/no-such-page")
+        client.get("/auth/no-such-thing")
+        client.options("/auth/login", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"})
+    client.post("/auth/login", json={"email": "n@x.io", "password": "wrong-pass-1"})  # real sign-in attempts are kept
     with SessionLocal() as db:
-        assert db.query(AppLog).filter(AppLog.path == "/no-such-page").count() == 0
+        assert db.query(AppLog).filter(AppLog.path.in_(["/no-such-page", "/auth/no-such-thing"])).count() == 0
+        assert db.query(AppLog).filter(AppLog.method == "OPTIONS").count() == 0
+        assert db.query(AppLog).filter(AppLog.path == "/auth/login", AppLog.method == "POST").count() == 1
 
 
 def test_rate_limit_uses_forwarded_ip_only_with_trusted_proxy(client, monkeypatch):

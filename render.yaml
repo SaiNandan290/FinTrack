@@ -17,4 +17,5 @@ services:
       - { key: TRUSTED_PROXY_HOPS, value: "1" }      # Render's proxy adds one X-Forwarded-For hop (real client IP for rate limits)
       - { key: GEMINI_API_KEY, sync: false }
       - { key: LLM_DAILY_CAP, value: "1500" }        # server-wide AI calls per day; keep below your free quota
+      - { key: ADMIN_BOOTSTRAP_TOKEN, sync: false }  # one-time admin claim (docs/ADMIN.md) - delete it once you are admin
       - { key: SMTP_HOST, sync: false }

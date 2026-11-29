@@ -11,7 +11,7 @@ log = logging.getLogger("fintrack.migrate")
 # table -> [(column, DDL type, default SQL or None)]
 ADD_COLUMNS = {
     "users": [("token_key", "VARCHAR(32)", None), ("account_id", "VARCHAR(36)", None), ("ai_enabled", "BOOLEAN", "FALSE"),
-              ("learn_categories", "BOOLEAN", "TRUE")],
+              ("learn_categories", "BOOLEAN", "TRUE"), ("is_admin", "BOOLEAN", "FALSE")],
     "transactions": [("review_reason", "VARCHAR(30)", None), ("category_source", "VARCHAR(10)", None)],
 }
 

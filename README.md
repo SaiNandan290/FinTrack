@@ -49,6 +49,7 @@ On the phone: Settings → UPI auto-capture → turn on notification access for 
 * Required in production (`ENV=prod` refuses to start otherwise): `SECRET_KEY` (random, 32+ chars) and `FIELD_ENCRYPTION_KEY` (Fernet key - back it up). Also set `CORS_ORIGINS`, `TRUSTED_PROXY_HOPS=1` behind Render/Railway/Fly, and optionally `GEMINI_API_KEY` + `LLM_DAILY_CAP`.
 * Web → Vercel/Cloudflare Pages with root `apps/web`, build `npm run build`, output `dist`, env `VITE_API_URL`. `vercel.json` sets a Content-Security-Policy and HSTS.
 * Phone → `npm run android:release -- --api https://<your-api>` (signed release build, see `docs/ANDROID.md`).
+* Administrator (logs + testing tools): `python -m app.scripts.make_admin --email you@example.com`, or the one-time `ADMIN_BOOTSTRAP_TOKEN` claim - see `docs/ADMIN.md`.
 * Never run the demo seed script against production (it refuses when `ENV=prod`).
 * Before going public, publish `docs/PRIVACY.md` (or your own notice) - AI features are opt-in per user.
 * Free API tiers sleep when idle; the first request after a pause is slow and the 1st-of-month job may not fire. The app also runs the rollover on first visit of each month, so nothing is missed.

@@ -29,12 +29,6 @@ def export(user: User = Depends(current_user), db: Session = Depends(get_db)):
     }
 
 
-@router.get("/audit")
-def audit_log(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.query(AuditLog).filter_by(user_id=user.id).order_by(AuditLog.id.desc()).limit(100).all()
-    return [{"ts": r.ts.isoformat(), "action": r.action, "detail": r.detail} for r in rows]
-
-
 @router.post("/delete")
 def delete_account(body: DeleteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not verify_password(body.password, user.password_hash):

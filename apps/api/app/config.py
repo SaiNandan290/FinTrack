@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     mail_from: str = "FinTrack <noreply@fintrack.local>"
     app_log_retention_days: int = 30
 
+    # Admin bootstrap: while NO admin exists, a signed-in user who knows this value can make their own account admin
+    # (Settings -> "I'm the administrator"). Use a long random value (24+ chars), then REMOVE it once you are admin.
+    # Alternative with shell access: python -m app.scripts.make_admin --email you@example.com
+    admin_bootstrap_token: str = ""
+
     # Abuse protection
     rate_limit_auth_per_min: int = 10
     # Number of reverse proxies in front of the API that append to X-Forwarded-For (Render/Railway/Fly: 1).

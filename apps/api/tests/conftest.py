@@ -39,3 +39,19 @@ def auth(client):
 @pytest.fixture()
 def auth2(client):
     return register(client, "b@example.com")
+
+
+def make_admin(email):
+    from app.db import SessionLocal
+    from app.models import User
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(email=email).first()
+        u.is_admin = True
+        db.commit()
+
+
+@pytest.fixture()
+def admin(client):
+    h = register(client, "admin@example.com", "admin-password-long-1")
+    make_admin("admin@example.com")
+    return h

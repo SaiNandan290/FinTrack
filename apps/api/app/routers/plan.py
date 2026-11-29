@@ -162,10 +162,3 @@ def learning_status(user: User = Depends(current_user), db: Session = Depends(ge
     return {"enabled": user.learn_categories is not False, "labels": lr.labels, "receivers": len(lr.memory),
             "categories": len(lr.model.class_docs),
             "model_ready": lr.model.n >= pc.MIN_EXAMPLES_FOR_MODEL and len(lr.model.class_docs) >= 2}
-
-
-@router.post("/learning/evaluate")
-def learning_evaluate(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Accuracy of built-in rules vs. your personalised categoriser on your own labelled spends (no names returned)."""
-    user_quota(user.id, "learning_eval", per_min=2, per_day=30)
-    return pc.evaluate(db, user)

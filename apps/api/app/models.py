@@ -35,6 +35,9 @@ class User(Base):
     ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     # Learn categories from this user's own choices (processed on the server only, never sent anywhere).
     learn_categories: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Admins see system logs and testing tools. Never settable through the API: granted with the server-side
+    # command (python -m app.scripts.make_admin) or the one-time ADMIN_BOOTSTRAP_TOKEN claim.
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Transaction(Base):

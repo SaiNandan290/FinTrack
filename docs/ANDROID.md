@@ -144,7 +144,7 @@ set the Wi-Fi network to *Private*, and make sure the phone and PC share the sam
 ## A real UPI payment was not captured
 **How it works:** reading is automatic and runs in the background (a notification listener). Uploading needs the app, because it uses your login: it happens about once a minute while FinTrack is open and whenever you open it. "Upload now" only forces it. Captured payments wait safely on the phone until then.
 
-**Find out where it got stuck** (rebuild and Run once so the app includes the capture log), then open **More → Settings → UPI auto-capture**. It updates live every few seconds.
+**Find out where it got stuck** (rebuild and Run once so the app includes the capture log), then open **Admin → This phone: capture log** (sign in with the administrator account; see `docs/ADMIN.md`). It updates live every few seconds. Regular users only see a short **Needs your decision** list under Settings → UPI auto-capture.
 
 | What you see | Meaning | Fix |
 |---|---|---|
@@ -172,13 +172,13 @@ Something about the address or the network changed. In order of likelihood:
 Tip: a USB connection (`--usb`) never changes address, so it is the most stable way to test.
 
 ## Payments to people and the Miscellaneous category
-* **Which apps are read:** only the built-in payment/bank apps plus any you add yourself (**Settings → UPI auto-capture → Payment apps FinTrack may read**). If your payment app is not on that list, *none* of its payments are captured, whoever you pay. Debug builds show unknown apps in the capture log with an **Allow this app** button; otherwise type the package name.
+* **Which apps are read:** only the built-in payment/bank apps plus any you add yourself (**Settings → UPI auto-capture → Payment apps FinTrack may read**). If your payment app is not on that list, *none* of its payments are captured, whoever you pay. Debug builds list unknown payment apps under **Needs your decision** with an **Allow this app** button; otherwise type the package name.
 * **Who you paid does not matter:** payments to people and unknown merchants are captured like any other. The merchant list (Swiggy, Uber, BigBasket ...) only decides the *category*. Anything not recognised is filed under **Miscellaneous** (priority medium; you can change both).
 * The payee's name is kept as the transaction note (encrypted at rest) so you can recognise the payment; edit or clear it in **Spends**. UPI notes are never sent to the AI provider by the chatbot tools.
 * Older "Uncategorized" / "Other" spends are converted to Miscellaneous automatically when the API starts.
 * Wordings understood include "paid to NAME ₹X", "You paid NAME ₹X", "Sent Rs X to NAME", "₹X paid to NAME" and bank "debited ... to NAME". Incoming money, refunds, failed payments and OTP messages are ignored.
 
-### Reading the capture log correctly
+### Reading the capture log correctly (Admin → This phone)
 Each row is **the app that showed the notification** (its package name, e.g. `com.zeptonow...`), the time FinTrack saw it, and a result. FinTrack never filters by *who you paid*: only by which **app** posted the notification, and then by whether the wording looks like an outgoing payment.
 * A row for a shop or delivery app (Zepto, Swiggy, Amazon, ...) is just that app's own order/delivery notification containing a ₹ amount. It is not your payment and should stay unallowed.
 * Rows can appear for notifications that were already in the notification shade when you installed the app or switched notification access on, because Android hands those to a newly connected listener. The time shown is when FinTrack saw it, not when you paid.
@@ -229,7 +229,7 @@ Some payment apps (BHIM, Google Pay on some phones) post nothing when a payment 
 | Only Android can deliver | the receiver is declared with `android:permission="android.permission.BROADCAST_SMS"`, so other apps cannot send it fake "SMS" |
 | Sender gate first | the sender ID is checked before the text is touched. Phone numbers (contacts, people) and promotional senders (`-P`) are dropped untouched |
 | Built-in bank list | `BankHeaders.java` holds the registered sender codes of 40+ Indian banks and payments banks (IDFC FIRST `IDFCFB`, SBI, HDFC, ICICI, Axis, Kotak, PNB, BoB, Canara, Union, Yes, IndusInd, Federal, Paytm/Airtel/India Post Payments Bank, ...). Debits from these count **immediately**, from any of your accounts - you never choose a bank |
-| Other business senders | counted only if the message has the structure of a real bank alert (masked account/card number such as `A/c XX1234` **and** debit wording). The first payment from such a sender waits as *pending* ("new SMS sender - check it's your bank"); tap **Always trust this sender** in the capture log once and its payments count immediately from then on. Shop/wallet promos ("Rs 199 paid via Swiggy Money") are ignored |
+| Other business senders | counted only if the message has the structure of a real bank alert (masked account/card number such as `A/c XX1234` **and** debit wording). The first payment from such a sender waits as *pending* ("new SMS sender - check it's your bank"); tap **Always trust this sender** under Settings → UPI auto-capture → **Needs your decision** once and its payments count immediately from then on. Shop/wallet promos ("Rs 199 paid via Swiggy Money") are ignored |
 | Strict content gate | must look like an outgoing debit with an amount; OTPs, credits (including "transferred to your A/c"), refunds, failed/pending messages are rejected. Messages that only say "transferred to"/"trf to" (also used for money coming in) are captured but wait for your confirmation |
 | Same payment twice | a payment-app notification and the bank SMS for the same payment (same amount within 5 minutes) are recorded once. If the payee names clearly disagree, the second one is kept but marked "maybe captured twice" |
 | Linked to your account | queued payments belong to the FinTrack account that was signed in when they were captured. Another account signing in on the phone never sees or uploads them; deleting your account removes them from the phone |
@@ -243,7 +243,7 @@ Some payment apps (BHIM, Google Pay on some phones) post nothing when a payment 
 **Using it**
 1. Re-run `npm run android:dev ...` (the manifest and Java code changed), press Run.
 2. **More -> Settings -> UPI auto-capture -> Bank SMS capture -> Turn on**, allow the permission.
-3. Make a small UPI payment. When the bank SMS arrives, the capture log shows `sms:<your bank's sender id>` with *Captured* (or the reason it was ignored). Press **Upload now**, then open **Spends**: the receiver name is the note, the category is Miscellaneous unless the name matches a known merchant.
+3. Make a small UPI payment. When the bank SMS arrives, the capture log (Admin page) shows `sms:<your bank's sender id>` with *Captured* (or the reason it was ignored). Press **Upload now**, then open **Spends**: the receiver name is the note, the category is Miscellaneous unless the name matches a known merchant.
 4. It only sees SMS that arrive **after** you turn it on. Old messages are not imported.
 
 **If it says "Ignored"**: bank SMS wording varies a lot. The parser is tested on illustrative HDFC / SBI / ICICI / Axis style messages written from memory, **not on your bank's real text**. Send me one of your SMS with the personal parts replaced (account digits, name, RRN, balance -> `XXXX`/`NAME`/`123456789012`/`0000`), keeping every other word and symbol, and I will tune it.
@@ -252,10 +252,10 @@ Both capture routes can run together; the same payment seen by both is recorded 
 
 ## IDFC FIRST Bank
 * **What is verified:** nothing about IDFC's exact SMS wording, sender ID or Android package name. I could not find them online, so the parser is only tested on five *illustrative* IDFC-style layouts ("debited from your A/c XX1234 ... UPI txn to NAME (UPI Ref no ...)", "towards UPI payment to NAME", `handle@bank (NAME)`, `UPI/P2A/<rrn>/NAME/...`, `UPI-<rrn>-NAME`). Real messages may differ.
-* **Test with your real message, on the phone, safely:** More -> Settings -> UPI auto-capture -> Bank SMS capture -> **Test a bank message**. Paste an IDFC SMS and press **Check**. It runs on the phone only; nothing is saved, logged or sent. It tells you whether the message would be captured (amount, receiver, whether an RRN was found) or why it would be ignored.
+* **Test with your real message, on the phone, safely:** **Admin → This phone → Test a bank message** (administrator account). Paste an IDFC SMS and press **Check**. It runs on the phone only; nothing is saved, logged or sent. It tells you whether the message would be captured (amount, receiver, whether an RRN was found) or why it would be ignored.
 * **Share it with me safely:** the same box shows a **masked copy** (every number except the debit amount, UPI IDs, the receiver and other names hidden) with a *Copy masked message* button. Send me that, and I will tune the parser to IDFC's real layout.
 * **Sender ID:** IDFC FIRST's registered codes (`IDFCFB`, `IDFCBK`, ...) are on the built-in list, with any operator prefix/suffix (`JD-IDFCFB-S`, `AX-IDFCFB`). Type the sender shown in your SMS app into the tester's *Sender* box to see how it would be treated. If your messages come from a code that is not listed, the first payment waits for you; tap **Always trust this sender**.
-* **IDFC app notifications:** `com.idfcfirstbank.optimus` is in the built-in app list but is from memory and unverified. If the IDFC app posts a debit notification (try enabling transaction alerts in its notification settings), the capture log will show the real package name, with an **Allow this app** button if it differs.
+* **IDFC app notifications:** `com.idfcfirstbank.optimus` is in the built-in app list but is from memory and unverified. If the IDFC app posts a debit notification (try enabling transaction alerts in its notification settings), the real package name appears under **Needs your decision** with an **Allow this app** button if it differs (and in the admin capture log).
 
 ## Release build for everyday use (recommended once the API is deployed)
 `npm run android:dev` / Android Studio's Run button make **debug** builds: they can be inspected over USB (including the app's stored session), allow plain http, and let the notification reader look at other apps to help you find payment apps. For daily use install a signed **release** build that talks to your deployed https API:

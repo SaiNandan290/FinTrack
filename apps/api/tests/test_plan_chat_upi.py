@@ -106,14 +106,15 @@ def test_chat_offline_answers_with_sources_and_guardrail(client, auth):
     assert r4.status_code == 422
 
 
-def test_llm_eval_pipeline(client, auth):
+def test_llm_eval_pipeline(client, admin):
+    auth = admin  # the quality check runs on the admin's own data
     seed(client, auth)
-    res = client.post("/chat/eval", headers=auth).json()
+    res = client.post("/admin/ai/eval", headers=auth).json()
     m = res["metrics"]
     by = {r["qtype"]: r for r in res["results"]}
     assert by["total_spend"]["accuracy"] and by["category_spend"]["accuracy"] and by["no_data"]["accuracy"] and by["off_topic"]["refusal"]
     assert m["hallucination_rate"] == 0 and m["groundedness"] == 1
-    assert client.get("/chat/eval/latest", headers=auth).json()["run_id"] == res["run_id"]
+    assert client.get("/admin/ai/eval/latest", headers=auth).json()["run_id"] == res["run_id"]
 
 
 def test_eval_scoring_catches_hallucinations():
