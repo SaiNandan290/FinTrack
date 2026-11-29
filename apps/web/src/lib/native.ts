@@ -13,6 +13,7 @@ export interface NativeApi {
   getAllowedApps(): Promise<{ apps: string[] }>;
   allowApp(o: { pkg: string }): Promise<void>;
   removeApp(o: { pkg: string }): Promise<void>;
+  testSms(o: { text: string }): Promise<{ result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean }>;
   getSmsStatus(): Promise<{ granted: boolean; enabled: boolean }>;
   requestSmsPermission(): Promise<{ granted: boolean; enabled: boolean }>;
   setSmsEnabled(o: { enabled: boolean }): Promise<{ granted: boolean; enabled: boolean }>;

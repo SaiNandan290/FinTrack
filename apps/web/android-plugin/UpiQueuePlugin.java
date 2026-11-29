@@ -89,6 +89,20 @@ public class UpiQueuePlugin extends Plugin {
         call.resolve(new JSObject().put("addresses", arr));
     }
 
+    /** Runs the parser on text the user pasted. Nothing is stored, logged or sent anywhere. */
+    @PluginMethod
+    public void testSms(PluginCall call) {
+        String text = call.getString("text", "");
+        JSObject o = new JSObject().put("result", BankSmsParser.explain(text)).put("masked", BankSmsParser.maskForSharing(text));
+        BankSmsParser.Parsed p = BankSmsParser.parse(text);
+        if (p != null) {
+            o.put("amount", p.amount);
+            if (p.receiver != null) o.put("receiver", p.receiver);
+            o.put("rrnFound", p.rrn != null);
+        }
+        call.resolve(o);
+    }
+
     private JSObject smsStatus() {
         return new JSObject()
             .put("granted", getPermissionState("sms") == PermissionState.GRANTED)

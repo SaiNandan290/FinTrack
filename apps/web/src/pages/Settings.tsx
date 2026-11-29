@@ -5,7 +5,7 @@ import { Btn, Card, Input, useToast } from "../components/ui";
 import { api, ApiError, downloadExport, getApiUrl, logout, setApiUrl, testServer } from "../lib/api";
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { Native } from "../lib/native";
-import { allowApp, allowedApps, clearUpiLog, disableSms, enableSms, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
+import { testSms, allowApp, allowedApps, clearUpiLog, disableSms, enableSms, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 interface EvalRes { run_id: string; provider: string; n: number; metrics: Record<string, number | null>; results: { qtype: string; question: string; answer: string; accuracy: boolean | null; hallucinated: boolean; relevant: boolean }[] }
 const RESULT_LABEL: Record<string, string> = {
@@ -27,6 +27,8 @@ export default function Settings() {
   const [upi, setUpi] = useState({ granted: false, pending: 0 });
   const [apps, setApps] = useState<string[]>([]);
   const [sms, setSms] = useState({ granted: false, enabled: false });
+  const [sample, setSample] = useState("");
+  const [sampleRes, setSampleRes] = useState<{ result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean } | null>(null);
   const [pkgInput, setPkgInput] = useState("");
   const [diag, setDiag] = useState<{ log: UpiLogEntry[]; connectedAt: number }>({ log: [], connectedAt: 0 });
   const [ev, setEv] = useState<EvalRes | null>(null);
@@ -97,6 +99,23 @@ export default function Settings() {
                 ? <Btn onClick={async () => { try { const r = await enableSms(); setSms(r); toast(r.enabled ? "Bank SMS capture is on" : "Permission was not granted", r.enabled ? "ok" : "err"); } catch { toast("Could not enable SMS capture", "err"); } }}>Turn on (asks for SMS permission)</Btn>
                 : <Btn variant="soft" onClick={async () => setSms(await disableSms())}>Turn off</Btn>}
             </div>
+            <details>
+              <summary className="text-xs text-muted cursor-pointer">Test a bank message (nothing is saved or sent)</summary>
+              <div className="mt-2 space-y-2">
+                <textarea value={sample} onChange={(e) => { setSample(e.target.value); setSampleRes(null); }} rows={4} placeholder="Paste a bank SMS here to see what FinTrack would capture" className="w-full rounded-2xl bg-ink/70 border border-line/70 px-3 py-2 text-xs outline-none focus:border-brand" aria-label="Bank SMS to test" />
+                <Btn variant="soft" className="!py-1.5" disabled={!sample.trim()} onClick={async () => setSampleRes(await testSms(sample))}>Check</Btn>
+                {sampleRes && (
+                  <div className="text-xs space-y-1.5">
+                    {sampleRes.result === "ok"
+                      ? <p className="text-low">Would be captured: amount ₹{sampleRes.amount}{sampleRes.receiver ? `, receiver ${sampleRes.receiver}` : ", receiver not found"}{sampleRes.rrnFound ? ", RRN found (used only for de-duplication, not stored)" : ", no RRN found"}. Account digits and balance are ignored.</p>
+                      : <p className="text-high">Would be ignored: {RESULT_LABEL[sampleRes.result] ?? sampleRes.result}</p>}
+                    <p className="text-muted">Masked copy you can safely share (balance, long numbers and the receiver name hidden):</p>
+                    <pre className="whitespace-pre-wrap rounded-xl bg-ink/60 p-2 text-[11px]">{sampleRes.masked}</pre>
+                    <Btn variant="ghost" className="!py-1" onClick={() => navigator.clipboard?.writeText(sampleRes.masked).then(() => toast("Masked message copied"))}>Copy masked message</Btn>
+                  </div>
+                )}
+              </div>
+            </details>
             {!sms.granted && !sms.enabled && <p className="text-xs text-muted">If Android does not show the permission prompt or the option is greyed out: Settings → Apps → FinTrack → ⋮ → Allow restricted settings, then try again.</p>}
           </div>
           <div className="space-y-2">

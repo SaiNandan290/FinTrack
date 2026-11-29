@@ -28,8 +28,9 @@ public final class BankSmsParser {
     private static final Pattern RRN3 = Pattern.compile("\\b(\\d{12})\\b");
 
     private static final String NAME = "[A-Za-z][A-Za-z0-9 .&'\\-]{1,40}?";
-    private static final Pattern R_VPA_NAME = Pattern.compile("\\bVPA\\s+\\S+?\\s*\\((" + NAME + ")\\)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern R_UPI_P2 = Pattern.compile("UPI/P2[AM]/\\d+/(" + NAME + ")(?=\\s+(?:SMS|FRWD|if|not|call)\\b|\\s*[.\\-]|$)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_VPA_NAME = Pattern.compile("\\S+@[\\w\\-]+\\s*\\((" + NAME + ")\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_UPI_P2 = Pattern.compile("UPI/P2[AM]/\\d+/(" + NAME + ")(?=\\s+(?:SMS|FRWD|if|not|call)\\b|\\s*[.\\-/]|$)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_UPI_DASH = Pattern.compile("UPI-\\d{9,14}-(" + NAME + ")(?=\\s*[.,;]|\\s+(?:avl|bal|ref\\w*|not|call)\\b|$)", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_CREDITED = Pattern.compile(";\\s*(" + NAME + ")\\s+credited", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_TO = Pattern.compile("\\b(?:to|trf to|transfer(?:red)? to|paid to|sent to)\\s+(?:VPA\\s+)?(" + NAME + ")"
         + "(?=\\s*\\(|\\s+(?:ref\\w*|on|dt|date|upi|rrn|via|from|using|utr|not|if|call|sms)\\b|\\s*[.,;]|\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}|$)", Pattern.CASE_INSENSITIVE);
@@ -85,11 +86,29 @@ public final class BankSmsParser {
     }
 
     private static String receiverOf(String all) {
-        for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_CREDITED, R_TO }) {
+        for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_UPI_DASH, R_CREDITED, R_TO }) {
             Matcher m = p.matcher(all);
             while (m.find()) { String c = scrub(m.group(1)); if (c != null) return c; }
         }
         return null;
+    }
+
+    private static final Pattern BAL = Pattern.compile("((?:avl\\.?|available)?\\s*bal(?:ance)?\\.?\\s*(?:is|:)?\\s*(?:rs\\.?|inr|₹)?\\s*)[0-9][0-9,]*(?:\\.[0-9]+)?", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Copy of the SMS that is safe to share when asking for parser help: balance -> 0000, every number of 4+ digits
+     * (account digits, RRN, phone, dates like 20241012) -> X, the receiver name -> NAME. The debit amount stays.
+     */
+    public static String maskForSharing(String body) {
+        if (body == null) return "";
+        String t = BAL.matcher(body).replaceAll("$1 0000");
+        Parsed p = parse(body);
+        if (p != null && p.receiver != null) t = Pattern.compile(Pattern.quote(p.receiver), Pattern.CASE_INSENSITIVE).matcher(t).replaceAll("NAME");
+        Matcher m = Pattern.compile("\\d{4,}").matcher(t);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) m.appendReplacement(out, "X".repeat(m.group().length()));
+        m.appendTail(out);
+        return out.toString();
     }
 
     static String scrub(String s) {

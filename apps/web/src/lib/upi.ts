@@ -27,6 +27,7 @@ export async function allowedApps(): Promise<string[]> {
 }
 export const allowApp = (pkg: string) => Native.allowApp({ pkg });
 export const removeApp = (pkg: string) => Native.removeApp({ pkg });
+export const testSms = (text: string) => Native.testSms({ text });
 export type SmsState = { granted: boolean; enabled: boolean };
 export async function smsStatus(): Promise<SmsState> {
   if (!isNative) return { granted: false, enabled: false };

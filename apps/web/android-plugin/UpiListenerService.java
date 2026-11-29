@@ -30,6 +30,7 @@ public class UpiListenerService extends NotificationListenerService {
         "in.org.npci.upiapp",                      // BHIM
         "in.amazon.mShop.android.shopping",        // Amazon Pay
         "com.dreamplug.androidapp",                // CRED
+        "com.idfcfirstbank.optimus", // IDFC FIRST Bank app (package name from memory - unverified; use Allow this app if it differs)
         "com.snapwork.hdfc", "com.sbi.SBIFreedomPlus", "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile"
     ));
 

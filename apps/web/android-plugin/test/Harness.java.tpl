@@ -54,6 +54,14 @@ class T {
     sms("otp-ignored", "123456 is your OTP for transaction of Rs 500 at Amazon. Do not share.", null, null, null);
     sms("failed-ignored", "Your UPI transaction of Rs 500 to Rahul failed. Amount debited will be reversed in 3 days", null, null, null);
     sms("promo-ignored", "Get 5% cashback on spends above Rs 500 this weekend!", null, null, null);
+    // IDFC-style layouts written from memory / for robustness - NOT verified against real IDFC FIRST Bank messages
+    sms("idfc-1", "Dear Customer, INR 500.00 has been debited from your A/c XX1234 on 12-OCT-24 for UPI txn to RAHUL KUMAR (UPI Ref no 428112345678). Bal INR 12,345.67. -IDFC FIRST Bank", 500.0, "Rahul Kumar", "428112345678");
+    sms("idfc-2", "Your A/c XX1234 has been debited by INR 120.00 on 12-OCT-24 towards UPI payment to Chai Point. UPI Ref 428112345679. Avl Bal INR 900.00", 120.0, "Chai Point", "428112345679");
+    sms("idfc-3", "INR 75.00 debited from A/c XX1234 on 12-OCT-24 and credited to rahul@ybl (RAHUL K) UPI Ref 428112345680. Avl Bal INR 800.00", 75.0, "Rahul K", "428112345680");
+    sms("idfc-4", "INR 60.00 debited from A/c XX1234. Info: UPI/P2A/428112345681/RAHUL KUMAR/IDFC FIRST B. Avl Bal INR 700.00", 60.0, "Rahul Kumar", "428112345681");
+    sms("idfc-5", "INR 200.00 debited from A/c XX1234 on 12-OCT-24. Info: UPI-428112345682-RAHUL KUMAR. Avl Bal INR 800.00", 200.0, "Rahul Kumar", "428112345682");
+    String mk = BankSmsParser.maskForSharing("Dear Customer, INR 500.00 has been debited from your A/c XX1234 on 12-OCT-24 for UPI txn to RAHUL KUMAR (UPI Ref no 428112345678). Bal INR 12,345.67. -IDFC FIRST Bank");
+    if (mk.contains("428112345678") || mk.contains("12,345.67") || mk.toUpperCase().contains("RAHUL") || !mk.contains("500.00") || !mk.contains("NAME") || mk.contains("1234 ")) { fail++; System.out.println("FAIL mask -> " + mk); }
     String why = BankSmsParser.explain("123456 is your OTP"); if (!why.equals("not_debit")) { fail++; System.out.println("FAIL explain otp " + why); }
     String[] good = { "VM-HDFCBK", "HDFCBK", "AX-ICICIB-S", "JD-SBIUPI-T", "BP-AXISBK" };
     String[] bad = { "+919876543210", "9876543210", "Mom", "Rahul", "", null, "HDFC Bank", "56767" };
