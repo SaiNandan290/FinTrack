@@ -2,12 +2,13 @@
 import calendar
 import logging
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
 from ..db import SessionLocal
-from ..models import AuditLog, Transaction, User
+from ..config import get_settings
+from ..models import AppLog, AuditLog, Transaction, User, utcnow
 from . import analytics as an
 from .mailer import send_mail
 
@@ -69,3 +70,12 @@ def monthly_job() -> None:
             except Exception:
                 log.exception("rollover failed for user %s", user.id)
                 db.rollback()
+
+
+def prune_logs() -> int:
+    """Daily: request logs older than APP_LOG_RETENTION_DAYS are deleted (keeps a free database from filling up)."""
+    cutoff = utcnow() - timedelta(days=get_settings().app_log_retention_days)
+    with SessionLocal() as db:
+        n = db.query(AppLog).filter(AppLog.ts < cutoff).delete(synchronize_session=False)
+        db.commit()
+    return n

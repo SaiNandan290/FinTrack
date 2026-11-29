@@ -3,7 +3,10 @@
   python -m app.scripts.seed --file "../../ml/data/Daily Household Transactions.csv" --email demo@fintrack.app --password demo-pass-123
 """
 import argparse
+import sys
 
+from .. import migrate
+from ..config import get_settings
 from ..db import Base, SessionLocal, engine
 from ..models import Transaction, User
 from ..security import hash_password
@@ -17,8 +20,12 @@ def main():
     ap.add_argument("--file", required=True)
     ap.add_argument("--email", default="demo@fintrack.app")
     ap.add_argument("--password", default="demo-pass-123")
+    ap.add_argument("--allow-prod", action="store_true", help="really seed a production database (not recommended)")
     a = ap.parse_args()
+    if get_settings().is_prod and not a.allow_prod:
+        sys.exit("Refusing to create a demo account with a known password on a production database (ENV=prod).")
     Base.metadata.create_all(engine)
+    migrate.run(engine)
     with open(a.file, "rb") as f:
         df = imp.read_table(f.read(), a.file)
     mapping = imp.detect_mapping(df)

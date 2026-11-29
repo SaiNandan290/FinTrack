@@ -130,6 +130,7 @@ def summary(db: Session, user: User, month: str) -> dict:
         "daily": daily,
         "budget_vs_actual": budget_vs_actual,
         "pending_count": len(pending),
+        "pending_review_count": sum(1 for t in pending if t.review_reason),
         "pending_total": round(sum(t.amount for t in pending if t.kind == "expense"), 2),
         "anomalies": anomalies(db, user.id, month),
     }

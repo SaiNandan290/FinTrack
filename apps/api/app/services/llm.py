@@ -2,6 +2,8 @@
 import json
 import logging
 import re
+import threading
+from datetime import datetime, timezone
 
 import httpx
 
@@ -27,7 +29,27 @@ def provider() -> str:
     return "none"
 
 
+_cap_lock = threading.Lock()
+_cap = {"day": None, "n": 0}
+
+
+def _spend_one() -> None:
+    """Server-wide daily budget of provider calls (protects a free quota / billing from abuse)."""
+    day = datetime.now(timezone.utc).date()
+    with _cap_lock:
+        if _cap["day"] != day:
+            _cap["day"], _cap["n"] = day, 0
+        if _cap["n"] >= get_settings().llm_daily_cap:
+            raise LLMError("the server's daily AI limit has been reached - answers come from your data only until tomorrow")
+        _cap["n"] += 1
+
+
+def calls_today() -> int:
+    return _cap["n"] if _cap["day"] == datetime.now(timezone.utc).date() else 0
+
+
 def _post(url: str, headers: dict, body: dict) -> dict:
+    _spend_one()
     try:
         r = httpx.post(url, headers=headers, json=body, timeout=get_settings().llm_timeout_s)
     except httpx.HTTPError as e:
@@ -35,7 +57,7 @@ def _post(url: str, headers: dict, body: dict) -> dict:
     if r.status_code == 429:
         raise LLMError("The AI provider's free-tier rate limit was hit. Try again in a minute.")
     if r.status_code >= 400:
-        log.error("LLM HTTP %s: %s", r.status_code, r.text[:300])
+        log.error("LLM HTTP %s", r.status_code)  # body not logged: providers may echo the prompt (user data)
         try:
             detail = r.json().get("error", {})
             detail = detail.get("message", "") if isinstance(detail, dict) else str(detail)

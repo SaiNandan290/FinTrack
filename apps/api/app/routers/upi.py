@@ -25,11 +25,14 @@ def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Dep
             continue
         merchant = sanitize_merchant(ev.merchant)
         cat = categorize(merchant) or MISC  # payments to people / unknown merchants go to Miscellaneous
+        # Captures the phone was unsure about (sender seen for the first time, unclear wording, possible duplicate
+        # of a payment-app notification) wait as "pending" until the user confirms; everything else counts at once.
         t = Transaction(id=ev.id, user_id=user.id, kind="expense", amount=round(ev.amount, 2), category=cat,
                         payment_method="upi", priority=resolve_priority(cat, rules), description=merchant,
-                        date=ev.timestamp.date(), source="upi", updated_at=utcnow())
+                        date=ev.timestamp.date(), source="upi", updated_at=utcnow(),
+                        status="pending" if ev.review else "confirmed", review_reason=ev.review)
         db.add(t)
         out.append(t)
     db.commit()
-    audit(db, user.id, "upi_ingest", f"{len(out)} events")
+    audit(db, user.id, "upi_ingest", f"{len(out)} events, {sum(1 for e in body.events if e.review)} to review")
     return out

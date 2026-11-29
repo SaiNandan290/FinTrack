@@ -3,7 +3,7 @@ import tempfile
 
 _tmp = tempfile.mkdtemp()
 os.environ.update({
-    "DATABASE_URL": f"sqlite:///{_tmp}/test.db", "SCHEDULER_ENABLED": "false", "ENV": "dev",
+    "DATABASE_URL": f"sqlite:///{_tmp}/test.db", "SECRET_KEY": "test-secret-0123456789-0123456789-0123456789", "SCHEDULER_ENABLED": "false", "ENV": "dev",
     "LLM_PROVIDER": "none", "GEMINI_API_KEY": "", "GROQ_API_KEY": "", "RATE_LIMIT_AUTH_PER_MIN": "1000",
     "CATEGORIZER_MODEL_PATH": "/nonexistent.joblib",
 })
@@ -13,14 +13,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.security import auth_limiter  # noqa: E402
+from app.security import reset_limits  # noqa: E402
 
 
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    auth_limiter.reset()
+    reset_limits()
     with TestClient(app) as c:
         yield c
 

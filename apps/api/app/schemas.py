@@ -29,7 +29,7 @@ class Credentials(Strict):
 
 
 class RefreshIn(Strict):
-    refresh_token: str
+    refresh_token: str = Field(max_length=2000)
 
 
 class TokenPair(BaseModel):
@@ -43,10 +43,13 @@ class UserOut(BaseModel):
     id: int
     email: str
     email_notifications: bool
+    account_id: str
+    ai_enabled: bool
 
 
 class UserPrefs(Strict):
-    email_notifications: bool
+    email_notifications: bool | None = None
+    ai_enabled: bool | None = None
 
 
 # ---- transactions
@@ -101,6 +104,7 @@ class TxOut(BaseModel):
     source: str
     deleted: bool
     updated_at: datetime
+    review_reason: str | None = None
 
 
 class SyncOut(BaseModel):
@@ -169,12 +173,25 @@ class ImportCommit(Strict):
 
 
 # ---- UPI (already redacted on-device; extra fields are rejected on purpose)
+ReviewReason = Literal["new_sender", "unclear_wording", "possible_duplicate"]
+
+
 class UpiEvent(Strict):
     id: str = Field(min_length=36, max_length=36)
     amount: float = Field(gt=0, le=MAX_AMOUNT)
     timestamp: datetime
     merchant: str | None = Field(default=None, max_length=80)
     mode: Literal["UPI"] = "UPI"
+    channel: Literal["notification", "sms"] | None = None
+    review: ReviewReason | None = None  # set by the phone when a capture should be checked before it counts
+
+    @field_validator("timestamp")
+    @classmethod
+    def _sane_time(cls, v: datetime) -> datetime:
+        naive = v.replace(tzinfo=None)
+        if naive.year < 2000 or naive > datetime.now() + dt.timedelta(days=2):
+            raise ValueError("timestamp out of range")
+        return v
 
 
 class UpiBatch(Strict):
@@ -182,6 +199,11 @@ class UpiBatch(Strict):
 
 
 # ---- chat
+class ChatTurn(Strict):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
 class ChatIn(Strict):
     message: str = Field(min_length=1, max_length=1000)
-    history: list[dict] = Field(default_factory=list, max_length=20)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)

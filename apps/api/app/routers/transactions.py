@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -18,13 +19,13 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 def _set_category_rule(db: Session, user_id: int, category: str, priority: str) -> None:
     row = db.query(CategoryPriority).filter(CategoryPriority.user_id == user_id,
-                                            CategoryPriority.category.ilike(category)).first()
+                                            func.lower(CategoryPriority.category) == category.lower()).first()
     if row:
         row.priority = priority
     else:
         db.add(CategoryPriority(user_id=user_id, category=category, priority=priority))
     now = utcnow()
-    for t in db.query(Transaction).filter(Transaction.user_id == user_id, Transaction.category.ilike(category)):
+    for t in db.query(Transaction).filter(Transaction.user_id == user_id, func.lower(Transaction.category) == category.lower()):
         if not t.priority_overridden:
             t.priority, t.updated_at = priority, now
 
@@ -60,6 +61,8 @@ def upsert(body: TxIn, response: Response, user: User = Depends(current_user), d
     t.kind, t.amount, t.category = body.kind, round(body.amount, 2), category
     t.payment_method, t.description, t.date = body.payment_method.lower(), body.description, body.date
     t.is_recurring, t.status, t.deleted, t.updated_at = body.is_recurring, body.status, False, utcnow()
+    if body.status == "confirmed":
+        t.review_reason = None
     if body.priority:
         t.priority, t.priority_overridden = body.priority, not body.apply_priority_to_category
     else:
@@ -89,7 +92,7 @@ def list_tx(month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     if status in ("confirmed", "pending"):
         query = query.filter(Transaction.status == status)
     if category:
-        query = query.filter(Transaction.category.ilike(category))
+        query = query.filter(func.lower(Transaction.category) == category.lower())
     query = query.order_by(Transaction.date.desc(), Transaction.created_at.desc())
     if q:  # description is encrypted at rest, so text search happens in Python
         ql = q.lower()
@@ -118,7 +121,7 @@ def confirm_pending(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), user
                     db: Session = Depends(get_db)):
     n = 0
     for t in an.tx_in_month(db, user.id, month, pending=True):
-        t.status, t.updated_at = "confirmed", utcnow()
+        t.status, t.review_reason, t.updated_at = "confirmed", None, utcnow()
         n += 1
     db.commit()
     return {"confirmed": n}
@@ -143,6 +146,8 @@ def patch(tx_id: str, body: TxPatch, user: User = Depends(current_user), db: Ses
         data["amount"] = round(data["amount"], 2)
     for k, v in data.items():
         setattr(t, k, v)
+    if data.get("status") == "confirmed":
+        t.review_reason = None
     if pri:
         t.priority, t.priority_overridden = pri, not apply_cat
     elif "category" in data and not t.priority_overridden:
@@ -160,7 +165,7 @@ def confirm(tx_id: str, body: ConfirmIn, user: User = Depends(current_user), db:
     t = _owned(db, user, tx_id)
     if body.amount is not None:
         t.amount = round(body.amount, 2)
-    t.status, t.updated_at = "confirmed", utcnow()
+    t.status, t.review_reason, t.updated_at = "confirmed", None, utcnow()
     db.commit()
     return t
 

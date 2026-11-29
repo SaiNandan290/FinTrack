@@ -106,6 +106,9 @@ def answer(db: Session, user: User, message: str, history: list[dict] | None = N
     t0 = time.perf_counter()
     history = history or []
     text, calls, used, notice = None, [], llm.provider(), None
+    if used != "none" and not user.ai_enabled:
+        notice = "AI answers are off for your account, so this is a basic answer from your data. Turn them on with \"Enable AI\" on the Chat page."
+        used = "none"
     if used != "none":
         try:
             sys_prompt = SYSTEM.format(today=date.today().isoformat(), month=an.current_month())
@@ -117,7 +120,7 @@ def answer(db: Session, user: User, message: str, history: list[dict] | None = N
             notice = f"AI provider unavailable ({e}). Showing a basic answer from your data."
             text = None
     if text is None:
-        if llm.provider() == "none":
+        if llm.provider() == "none" and notice is None:
             notice = "AI is not connected (no API key on the server), so this is a basic answer from your data."
         used = "offline"
         text, calls = fallback(db, user, message)

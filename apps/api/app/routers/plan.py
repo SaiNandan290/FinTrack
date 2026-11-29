@@ -3,9 +3,13 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user
+from sqlalchemy import func
+
 from ..models import Budget, CategoryPriority, Goal, Income, Transaction, User, utcnow
 from ..schemas import BudgetIn, GoalIn, GoalOut, IncomeIn, PriorityRuleIn
 from ..services import analytics as an
+from ..config import get_settings
+from ..security import quota_available
 from ..services import llm, optimizer
 from ..services.priority import default_priority, normalize_category, user_rules
 from ..services.rollover import ensure_current, rollover
@@ -76,7 +80,7 @@ def del_goal(gid: int, user: User = Depends(current_user), db: Session = Depends
 @router.put("/budgets")
 def set_budget(body: BudgetIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     cat = normalize_category(body.category)
-    row = db.query(Budget).filter(Budget.user_id == user.id, Budget.category.ilike(cat)).first()
+    row = db.query(Budget).filter(Budget.user_id == user.id, func.lower(Budget.category) == cat.lower()).first()
     if row:
         row.monthly_limit = body.monthly_limit
     else:
@@ -87,7 +91,7 @@ def set_budget(body: BudgetIn, user: User = Depends(current_user), db: Session =
 
 @router.delete("/budgets/{category}", status_code=204)
 def del_budget(category: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.query(Budget).filter(Budget.user_id == user.id, Budget.category.ilike(category)).delete(synchronize_session=False)
+    db.query(Budget).filter(Budget.user_id == user.id, func.lower(Budget.category) == category.lower()).delete(synchronize_session=False)
     db.commit()
 
 
@@ -112,9 +116,9 @@ def set_rule(body: PriorityRuleIn, user: User = Depends(current_user), db: Sessi
 
 @router.delete("/priority-rules/{category}", status_code=204)
 def del_rule(category: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.query(CategoryPriority).filter(CategoryPriority.user_id == user.id, CategoryPriority.category.ilike(category)).delete(
+    db.query(CategoryPriority).filter(CategoryPriority.user_id == user.id, func.lower(CategoryPriority.category) == category.lower()).delete(
         synchronize_session=False)
-    for t in db.query(Transaction).filter(Transaction.user_id == user.id, Transaction.category.ilike(category)):
+    for t in db.query(Transaction).filter(Transaction.user_id == user.id, func.lower(Transaction.category) == category.lower()):
         if not t.priority_overridden:
             t.priority, t.updated_at = default_priority(t.category), utcnow()
     db.commit()
@@ -126,7 +130,8 @@ def optimize(month: str | None = MonthQ, explain: bool = True, user: User = Depe
     month = month or an.current_month()
     result = optimizer.optimize(db, user, month)
     text = optimizer.explain_fallback(result)
-    if explain and llm.provider() != "none" and result["plan"]:
+    if (explain and llm.provider() != "none" and result["plan"] and user.ai_enabled
+            and quota_available(user.id, "ai_extras", get_settings().ai_extras_per_day)):
         try:
             brief = {k: result[k] for k in ("month", "income", "planned_spend", "target_savings", "total_cut", "projected_savings", "feasible", "message")}
             brief["plan"] = [{k: p[k] for k in ("category", "priority", "baseline", "recommended", "cut")} for p in result["plan"][:12]]

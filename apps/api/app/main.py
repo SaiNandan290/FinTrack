@@ -3,18 +3,19 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import func
+from starlette.concurrency import run_in_threadpool
 
+from . import migrate
 from .config import get_settings
 from .db import Base, SessionLocal, engine
-from sqlalchemy import func
-
 from .models import AppLog, Transaction, utcnow
 from .routers import account, analytics, auth, chat, imports, plan, transactions, upi
-from .services import scheduler
+from .services import identity, scheduler
 
 log = logging.getLogger("fintrack")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -32,6 +33,7 @@ def migrate_misc_category() -> int:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
+    migrate.run(engine)
     migrate_misc_category()
     scheduler.start()
     yield
@@ -48,8 +50,39 @@ def _write_log(level, rid, user_id, method, path, status, ms, message=None):
         log.exception("could not persist log")
 
 
+class BodyLimit:
+    """Rejects request bodies above MAX_BODY_MB (413) - checks Content-Length and also counts streamed bytes."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app, self.max = app, max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        for k, v in scope.get("headers", []):
+            if k == b"content-length":
+                try:
+                    too_big = int(v) > self.max
+                except ValueError:
+                    too_big = True
+                if too_big:
+                    return await JSONResponse({"detail": "Request is too large"}, status_code=413)(scope, receive, send)
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            msg = await receive()
+            if msg["type"] == "http.request":
+                seen += len(msg.get("body", b""))
+                if seen > self.max:
+                    raise HTTPException(413, "Request is too large")
+            return msg
+
+        return await self.app(scope, limited, send)
+
+
 s = get_settings()
-app = FastAPI(title="FinTrack API", version="1.0.0", lifespan=lifespan,
+app = FastAPI(title="FinTrack API", version="1.1.0", lifespan=lifespan,
               docs_url=None if s.is_prod else "/docs", redoc_url=None, openapi_url=None if s.is_prod else "/openapi.json")
 app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["*"], allow_headers=["*"], max_age=600)
 
@@ -63,16 +96,30 @@ async def request_context(request: Request, call_next):
     except Exception as e:
         ms = (time.perf_counter() - t0) * 1000
         log.exception("unhandled error rid=%s", rid)
-        _write_log("ERROR", rid, request.state.user_id, request.method, request.url.path, 500, ms, f"{type(e).__name__}: {e}")
+        # only the exception type is stored: messages can contain SQL parameters or user data
+        await run_in_threadpool(_write_log, "ERROR", rid, request.state.user_id, request.method, request.url.path, 500, ms,
+                                type(e).__name__)
         return JSONResponse({"detail": "Internal server error", "request_id": rid}, status_code=500,
                             headers={"X-Request-ID": rid})
     ms = (time.perf_counter() - t0) * 1000
     response.headers.update({"X-Request-ID": rid, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
                              "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
-    if request.url.path != "/health":
-        _write_log("INFO" if response.status_code < 400 else "WARN", rid, request.state.user_id, request.method,
-                   request.url.path, response.status_code, ms)
+    if get_settings().is_prod:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    path = request.url.path
+    uid = request.state.user_id
+    # Persist: everything a signed-in user does, server errors, and sign-in activity. Anonymous noise (scanners,
+    # 404s, CORS preflights) only goes to stdout, so nobody can fill the database without an account.
+    if path != "/health" and not path.startswith("/health/") and (
+            uid is not None or response.status_code >= 500 or path.startswith("/auth/")):
+        await run_in_threadpool(_write_log, "INFO" if response.status_code < 400 else "WARN", rid, uid, request.method,
+                                path, response.status_code, ms)
+    elif response.status_code >= 400 and path != "/health":
+        log.info("anon %s %s -> %s (%.0f ms)", request.method, path, response.status_code, ms)
     return response
+
+
+app.add_middleware(BodyLimit, max_bytes=int(s.max_body_mb * 1024 * 1024))
 
 
 @app.exception_handler(RequestValidationError)
@@ -84,6 +131,14 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 @app.get("/health", tags=["meta"])
 def health():
     return {"status": "ok", "app": "fintrack"}
+
+
+@app.get("/health/identity", tags=["meta"])
+def health_identity(nonce: str = Query(..., min_length=32, max_length=128)):
+    """Proves this is the same server the app logged in to (see services/identity.py)."""
+    if not identity.NONCE_RE.match(nonce):
+        raise HTTPException(422, "nonce must be 32-128 lowercase hex characters")
+    return {"key": identity.public_key_b64(), "sig": identity.sign(nonce)}
 
 
 for r in (auth, transactions, imports, plan, analytics, upi, chat, account):

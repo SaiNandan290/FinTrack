@@ -8,6 +8,7 @@ import io
 import json
 import re
 import warnings
+import zipfile
 from datetime import date
 
 import pandas as pd
@@ -59,6 +60,23 @@ def _guess_header(df: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+MAX_XLSX_UNZIPPED = 60 * 1024 * 1024
+MAX_XLSX_ENTRIES = 2000
+
+
+def _check_xlsx(content: bytes) -> None:
+    """Reject 'zip bombs': an .xlsx is a zip file, and a few MB can unpack to gigabytes and exhaust the server's memory."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as z:
+            infos = z.infolist()
+    except zipfile.BadZipFile:
+        raise ImportError_("This .xlsx file is damaged or is not really an Excel file")
+    total = sum(i.file_size for i in infos)
+    if len(infos) > MAX_XLSX_ENTRIES or total > MAX_XLSX_UNZIPPED or any(
+            i.compress_size and i.file_size / i.compress_size > 200 for i in infos):
+        raise ImportError_("This spreadsheet is too large when unpacked - save it as .csv and import that instead")
+
+
 def read_table(content: bytes, filename: str) -> pd.DataFrame:
     if len(content) > MAX_BYTES:
         raise ImportError_("File too large (limit 5 MB)")
@@ -72,6 +90,7 @@ def read_table(content: bytes, filename: str) -> pd.DataFrame:
                 delim = ","
             df = pd.read_csv(io.StringIO(text), sep=delim, header=None, dtype=str, engine="python", on_bad_lines="skip")
         elif ext in ("xlsx", "xlsm"):
+            _check_xlsx(content)
             sheets = pd.read_excel(io.BytesIO(content), sheet_name=None, header=None, dtype=object)
             if not sheets:
                 raise ImportError_("The workbook has no sheets")

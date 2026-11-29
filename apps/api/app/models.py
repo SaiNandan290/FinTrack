@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import date, datetime, timezone
 
@@ -12,13 +13,26 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def new_token_key() -> str:
+    return secrets.token_hex(16)
+
+
 class User(Base):
     __tablename__ = "users"
+    # AUTOINCREMENT: SQLite never hands a deleted user's id to a new account (defence in depth; tokens are also
+    # bound to token_key below, so an old token can never authenticate as somebody else).
+    __table_args__ = {"sqlite_autoincrement": True}
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    email_notifications: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_notifications: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in (emails are not verified)
+    # Random per-user value embedded in every token. Changing it signs the user out everywhere.
+    token_key: Mapped[str] = mapped_column(String(32), default=new_token_key)
+    # Stable random id that never changes or gets reused; the phone links its capture queue to it.
+    account_id: Mapped[str] = mapped_column(String(36), default=lambda: str(uuid.uuid4()), unique=True)
+    # The user agreed that questions and the data needed to answer them may be sent to the AI provider.
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Transaction(Base):
@@ -36,6 +50,7 @@ class Transaction(Base):
     is_recurring: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(10), default="confirmed")  # confirmed | pending
     source: Mapped[str] = mapped_column(String(10), default="manual")  # manual|import|upi|rollover
+    review_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)  # why a captured payment needs a look
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, index=True)

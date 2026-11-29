@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import audit, current_user
-from ..models import (AuditLog, Budget, ChatLog, Goal, Income, LLMEvalResult, Transaction, User, CategoryPriority)
+from ..models import (AppLog, AuditLog, Budget, ChatLog, Goal, Income, LLMEvalResult, Transaction, User, CategoryPriority)
 from ..schemas import Credentials, Strict
 from ..security import verify_password
 from pydantic import Field
@@ -43,6 +43,7 @@ def delete_account(body: DeleteIn, user: User = Depends(current_user), db: Sessi
     for model in (Transaction, CategoryPriority, Income, Goal, Budget, ChatLog, LLMEvalResult):
         db.query(model).filter_by(user_id=uid).delete(synchronize_session=False)
     db.query(AuditLog).filter_by(user_id=uid).delete(synchronize_session=False)
+    db.query(AppLog).filter_by(user_id=uid).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
     audit(db, None, "account_deleted", f"user {uid}")
