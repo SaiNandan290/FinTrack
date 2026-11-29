@@ -34,12 +34,30 @@ public class UpiQueuePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Links capture to the signed-in account (its random account id). Payments captured from now on belong to it. */
+    @PluginMethod
+    public void setOwner(PluginCall call) {
+        String owner = call.getString("owner", "");
+        if (owner == null || !owner.matches("^[0-9a-fA-F-]{36}$")) { call.reject("bad account id"); return; }
+        UpiStore.setOwner(getContext(), owner);
+        call.resolve();
+    }
+
+    /** Queued payments of ONE account only - the caller must say which account is signed in. */
     @PluginMethod
     public void getPending(PluginCall call) {
+        String owner = call.getString("owner", "");
         JSArray arr = new JSArray();
-        org.json.JSONArray cur = UpiStore.list(getContext());
+        org.json.JSONArray cur = UpiStore.list(getContext(), owner);
         for (int i = 0; i < cur.length(); i++) arr.put(cur.opt(i));
         call.resolve(new JSObject().put("events", arr));
+    }
+
+    /** Deletes every queued payment of an account (after that account was deleted). */
+    @PluginMethod
+    public void purgeOwner(PluginCall call) {
+        UpiStore.purgeOwner(getContext(), call.getString("owner", ""));
+        call.resolve();
     }
 
     @PluginMethod
@@ -47,7 +65,22 @@ public class UpiQueuePlugin extends Plugin {
         JSArray arr = new JSArray();
         org.json.JSONArray l = UpiStore.log(getContext());
         for (int i = 0; i < l.length(); i++) arr.put(l.opt(i));
-        call.resolve(new JSObject().put("log", arr).put("connectedAt", UpiStore.connectedAt(getContext())));
+        JSArray trusted = new JSArray();
+        for (String t : UpiStore.trustedSenders(getContext())) trusted.put(t);
+        call.resolve(new JSObject().put("log", arr).put("connectedAt", UpiStore.connectedAt(getContext())).put("trustedSenders", trusted));
+    }
+
+    /** "Always trust this sender": its bank alerts count immediately from now on. */
+    @PluginMethod
+    public void trustSender(PluginCall call) {
+        if (UpiStore.trustSender(getContext(), call.getString("sender", ""))) call.resolve();
+        else call.reject("That is not an SMS sender code (example: JD-ABCBNK)");
+    }
+
+    @PluginMethod
+    public void untrustSender(PluginCall call) {
+        UpiStore.untrustSender(getContext(), call.getString("sender", ""));
+        call.resolve();
     }
 
     @PluginMethod
@@ -93,7 +126,16 @@ public class UpiQueuePlugin extends Plugin {
     @PluginMethod
     public void testSms(PluginCall call) {
         String text = call.getString("text", "");
+        if (text != null && text.length() > 2000) text = text.substring(0, 2000);
+        String sender = call.getString("sender", "");
         JSObject o = new JSObject().put("result", BankSmsParser.explain(text)).put("masked", BankSmsParser.maskForSharing(text));
+        if (sender != null && !sender.trim().isEmpty()) {
+            boolean business = BankSmsParser.isBankSender(sender) && !BankSmsParser.isPromotional(sender);
+            boolean known = business && (BankSmsParser.isKnownBank(sender) || UpiStore.trustedSenders(getContext()).contains(BankSmsParser.senderCode(sender)));
+            o.put("sender", !business ? "ignored" : known ? "known" : BankSmsParser.looksLikeBankDebit(text) ? "new" : "not_bank");
+        }
+        String reason = BankSmsParser.reviewReason(text);
+        if (reason != null) o.put("review", reason);
         BankSmsParser.Parsed p = BankSmsParser.parse(text);
         if (p != null) {
             o.put("amount", p.amount);
@@ -143,7 +185,7 @@ public class UpiQueuePlugin extends Plugin {
             JSArray a = call.getArray("ids");
             if (a != null) for (int i = 0; i < a.length(); i++) ids.add(a.getString(i));
         } catch (JSONException e) { call.reject("bad ids"); return; }
-        UpiStore.remove(getContext(), ids);
+        UpiStore.remove(getContext(), call.getString("owner", ""), ids);
         call.resolve();
     }
 }

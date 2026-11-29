@@ -8,9 +8,7 @@ import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -75,14 +73,21 @@ public class UpiListenerService extends NotificationListenerService {
         try {
             // deterministic id => the same notification (e.g. re-posted/updated) never creates a second transaction
             String seed = pkg + "|" + sbn.getPostTime() + "|" + p.amount;
+            String id = UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
+            if (!UpiStore.markSeen(getApplicationContext(), id)) return; // re-posted / updated notification
+            // same payment already captured from the bank SMS? (5-minute window, same amount)
+            String dup = UpiStore.checkDuplicate(getApplicationContext(), "notification", p.amount, sbn.getPostTime(), p.merchant);
+            if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.addLog(getApplicationContext(), pkg, "duplicate"); return; }
             JSONObject ev = new JSONObject()
-                .put("id", UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString())
+                .put("id", id)
                 .put("amount", p.amount)
-                .put("timestamp", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date(sbn.getPostTime())))
+                .put("timestamp", UpiStore.isoTime(sbn.getPostTime()))
                 .put("merchant", p.merchant == null ? JSONObject.NULL : p.merchant)
-                .put("mode", "UPI");
+                .put("mode", "UPI")
+                .put("channel", "notification");
+            if (dup != null) ev.put("review", dup);
             UpiStore.add(getApplicationContext(), ev);
-            UpiStore.addLog(getApplicationContext(), pkg, "captured");
+            UpiStore.addLog(getApplicationContext(), pkg, dup == null ? "captured" : "captured_review_" + dup);
         } catch (JSONException ignored) { }
     }
 }

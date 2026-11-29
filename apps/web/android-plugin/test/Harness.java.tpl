@@ -67,5 +67,39 @@ class T {
     String[] bad = { "+919876543210", "9876543210", "Mom", "Rahul", "", null, "HDFC Bank", "56767" };
     for (String g : good) if (!BankSmsParser.isBankSender(g)) { fail++; System.out.println("FAIL sender should pass: " + g); }
     for (String b : bad) if (BankSmsParser.isBankSender(b)) { fail++; System.out.println("FAIL sender should be rejected: " + b); }
+    securityTests();
+  }
+
+  static void t(String name, boolean cond) { if (!cond) { fail++; System.out.println("FAIL " + name); } }
+  static void securityTests() {
+    // sender codes: operator prefix and TRAI suffix removed; built-in bank list; promotional route never counts
+    chk("code", BankSmsParser.senderCode("JD-IDFCFB-S"), "IDFCFB");
+    chk("code2", BankSmsParser.senderCode("vm-hdfcbk"), "HDFCBK");
+    t("idfc known", BankSmsParser.isKnownBank("JD-IDFCFB-S") && BankSmsParser.isKnownBank("AX-IDFCFB") && BankSmsParser.isKnownBank("IDFCFB"));
+    t("major banks known", BankSmsParser.isKnownBank("VM-HDFCBK") && BankSmsParser.isKnownBank("AD-ICICIB-T") && BankSmsParser.isKnownBank("BP-AXISBK") && BankSmsParser.isKnownBank("JD-SBIUPI"));
+    for (String shop : new String[] { "VM-SWIGGY", "AD-AMAZON", "JIOINF", "BZ-FKRTIN", "VK-SPOOF1" })
+      t("not a bank: " + shop, !BankSmsParser.isKnownBank(shop));
+    t("promotional", BankSmsParser.isPromotional("VM-HDFCBK-P") && !BankSmsParser.isPromotional("VM-HDFCBK-S"));
+    // structure of a real bank alert vs. shop promos
+    t("promo is not bank-like", !BankSmsParser.looksLikeBankDebit("Rs 199 paid via Swiggy Money for order 4123. Enjoy your meal!"));
+    t("alert is bank-like", BankSmsParser.looksLikeBankDebit("Rs.500.00 debited from A/c XX1234 to Rahul Kumar. UPI Ref 428112345682"));
+    t("card alert is bank-like", BankSmsParser.looksLikeBankDebit("Rs 899 spent on Card x4321 at AMAZON on 12-10-24"));
+    t("ending-with is bank-like", BankSmsParser.looksLikeBankDebit("INR 250 debited from account ending 1234 towards UPI"));
+    // money IN worded as "transferred to your A/c" is not a spend
+    sms("credit-transferred-to-your", "Rs.5,000 transferred to your A/c XX1234 from RAHUL. Avl Bal Rs 20,000", null, null, null);
+    sms("credit-deposited", "INR 900 deposited in your A/c XX1234 by NEFT", null, null, null);
+    // unclear wording is captured but flagged for review; clear debits are not
+    chk("unclear", String.valueOf(BankSmsParser.reviewReason("INR 300 trf to Priya Sharma from A/c XX1234. Ref 428112345600")), "unclear_wording");
+    t("clear", BankSmsParser.reviewReason("Rs.500.00 debited from A/c XX1234 to Rahul Kumar") == null);
+    // masked copy hides UPI IDs, unparsed names, phone numbers, limits; keeps the debit amount
+    String m1 = BankSmsParser.maskForSharing("Sent Rs.250 from A/c XX1234 to rahul.kumar@okaxis on 12-10-24. Ref 412345678901. Avl Lmt Rs 1,23,456");
+    t("mask vpa " + m1, !m1.toLowerCase().contains("rahul") && !m1.contains("okaxis") && m1.contains("250") && !m1.contains("1,23,456") && !m1.contains("12-10-24"));
+    String m2 = BankSmsParser.maskForSharing("Your account 501234 got Rs 3,450 credited by PRIYA SHARMA mob 98-765-43210");
+    t("mask unparsed name/phone " + m2, !m2.contains("PRIYA") && !m2.contains("SHARMA") && !m2.contains("98-765") && !m2.contains("43210"));
+    String m3 = BankSmsParser.maskForSharing("Sent Rs.500.00 From HDFC Bank A/c *1234 To RAHUL KUMAR On 12/10/24 Ref 428112345678");
+    t("mask keeps bank name and wording " + m3, m3.contains("From HDFC Bank A/c") && m3.contains("To NAME On") && m3.contains("500.00") && !m3.contains("1234"));
+    // the same payment from notification + SMS
+    t("names agree", BankSmsParser.namesAgree("Zepto", "ZEPTO MARKETPLACE PVT LTD") && BankSmsParser.namesAgree(null, "X") && BankSmsParser.namesAgree("Rahul Kumar", "RAHUL K"));
+    t("names differ", !BankSmsParser.namesAgree("Swiggy", "Rahul Kumar"));
   }
 }

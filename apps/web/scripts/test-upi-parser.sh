@@ -3,8 +3,7 @@
 set -e
 cd "$(dirname "$0")/../android-plugin"
 OUT=$(mktemp -d)/UpiParserTest.java
-{ cat UpiParser.java BankSmsParser.java | grep '^import ' | sort -u
+{ cat UpiParser.java BankSmsParser.java BankHeaders.java | grep '^import ' | sort -u
   sed '/^import /d;/^package /d' test/Harness.java.tpl
-  sed '/^import /d;/^package /d' UpiParser.java
-  sed '/^import /d;/^package /d' BankSmsParser.java; } > "$OUT"
+  for f in UpiParser.java BankSmsParser.java BankHeaders.java; do sed '/^import /d;/^package /d' "$f"; done; } > "$OUT"
 java "$OUT"

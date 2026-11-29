@@ -2,15 +2,28 @@ package app.fintrack.mobile;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** App-private queue of already-redacted events awaiting upload. Holds no raw notification text. */
+/**
+ * App-private queue of already-redacted events awaiting upload. Holds no raw notification or SMS text.
+ *
+ * Every event is linked to the FinTrack account that was signed in when it was captured ("owner" = the account's
+ * random account_id, never the e-mail). Only that account can read or upload it, so if someone else signs in on this
+ * phone they never see or receive your payments. Capture keeps working while you are signed out; those payments stay
+ * linked to the last account and upload when it signs in again.
+ */
 final class UpiStore {
     private static final String PREFS = "fintrack_upi_queue";
     private static final String KEY = "events";
     private static final int MAX = 500;
+    private static final long DUP_WINDOW_MS = 5 * 60_000L;
 
     private UpiStore() {}
 
@@ -20,9 +33,52 @@ final class UpiStore {
         try { return new JSONArray(prefs(c).getString(key, "[]")); } catch (JSONException e) { return new JSONArray(); }
     }
 
-    static synchronized JSONArray list(Context c) { return readArr(c, KEY); }
+    // ---- account link
+    static synchronized String owner(Context c) { return prefs(c).getString("owner", ""); }
 
-    // ---- diagnostics: which app, when, and a result code. Never notification text.
+    /** Called by the app after sign-in. Events captured before any account was ever linked are adopted by it. */
+    static synchronized void setOwner(Context c, String owner) {
+        if (owner == null) owner = "";
+        prefs(c).edit().putString("owner", owner).apply();
+        if (owner.isEmpty()) return;
+        JSONArray cur = readArr(c, KEY), next = new JSONArray();
+        for (int i = 0; i < cur.length(); i++) {
+            JSONObject o = cur.optJSONObject(i);
+            if (o == null) continue;
+            try { if (o.optString("owner", "").isEmpty()) o.put("owner", owner); } catch (JSONException ignored) { }
+            next.put(o);
+        }
+        prefs(c).edit().putString(KEY, next.toString()).apply();
+    }
+
+    /** Events of one account, WITHOUT the internal owner field (the server rejects unknown fields). */
+    static synchronized JSONArray list(Context c, String owner) {
+        JSONArray cur = readArr(c, KEY), out = new JSONArray();
+        if (owner == null || owner.isEmpty()) return out;
+        for (int i = 0; i < cur.length(); i++) {
+            JSONObject o = cur.optJSONObject(i);
+            if (o == null || !owner.equals(o.optString("owner", ""))) continue;
+            try {
+                JSONObject copy = new JSONObject(o.toString());
+                copy.remove("owner");
+                out.put(copy);
+            } catch (JSONException ignored) { }
+        }
+        return out;
+    }
+
+    /** Removes every queued event of an account (used when that account is deleted). */
+    static synchronized void purgeOwner(Context c, String owner) {
+        if (owner == null || owner.isEmpty()) return;
+        JSONArray cur = readArr(c, KEY), keep = new JSONArray();
+        for (int i = 0; i < cur.length(); i++) {
+            JSONObject o = cur.optJSONObject(i);
+            if (o != null && !owner.equals(o.optString("owner", ""))) keep.put(o);
+        }
+        prefs(c).edit().putString(KEY, keep.toString()).apply();
+    }
+
+    // ---- diagnostics: which app/sender, when, and a result code. Never notification or SMS text.
     static synchronized void addLog(Context c, String pkg, String result) {
         JSONArray cur = readArr(c, "log"), next = new JSONArray();
         for (int i = Math.max(0, cur.length() - 29); i < cur.length(); i++) next.put(cur.opt(i));
@@ -31,28 +87,50 @@ final class UpiStore {
     }
     static synchronized JSONArray log(Context c) { return readArr(c, "log"); }
     static synchronized void clearLog(Context c) { prefs(c).edit().remove("log").apply(); }
+
     // ---- apps the user chose to allow (in addition to the built-in list)
-    private static final java.util.regex.Pattern PKG = java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$");
-    static synchronized java.util.Set<String> extraApps(Context c) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        JSONArray a = readArr(c, "extra_apps");
-        for (int i = 0; i < a.length(); i++) { String v = a.optString(i, ""); if (!v.isEmpty()) out.add(v); }
-        return out;
-    }
+    private static final Pattern PKG = Pattern.compile("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$");
+    static synchronized Set<String> extraApps(Context c) { return readSet(c, "extra_apps"); }
     static synchronized boolean addApp(Context c, String pkg) {
         if (pkg == null) return false;
         pkg = pkg.trim();
         if (pkg.length() > 150 || !PKG.matcher(pkg).matches() || pkg.equals(c.getPackageName())) return false;
-        java.util.Set<String> cur = extraApps(c);
+        Set<String> cur = extraApps(c);
         cur.add(pkg);
-        prefs(c).edit().putString("extra_apps", new JSONArray(cur).toString()).apply();
+        writeSet(c, "extra_apps", cur);
         return true;
     }
     static synchronized void removeApp(Context c, String pkg) {
-        java.util.Set<String> cur = extraApps(c);
+        Set<String> cur = extraApps(c);
         cur.remove(pkg);
-        prefs(c).edit().putString("extra_apps", new JSONArray(cur).toString()).apply();
+        writeSet(c, "extra_apps", cur);
     }
+
+    // ---- SMS senders the user marked "always trust" (in addition to the built-in bank list)
+    private static final Pattern CODE = Pattern.compile("^[A-Z0-9]{3,10}$");
+    static synchronized Set<String> trustedSenders(Context c) { return readSet(c, "trusted_senders"); }
+    static synchronized boolean trustSender(Context c, String address) {
+        String code = BankSmsParser.senderCode(address);
+        if (!CODE.matcher(code).matches() || !code.matches(".*[A-Z].*")) return false;
+        Set<String> cur = trustedSenders(c);
+        cur.add(code);
+        writeSet(c, "trusted_senders", cur);
+        return true;
+    }
+    static synchronized void untrustSender(Context c, String address) {
+        Set<String> cur = trustedSenders(c);
+        cur.remove(BankSmsParser.senderCode(address));
+        writeSet(c, "trusted_senders", cur);
+    }
+
+    private static Set<String> readSet(Context c, String key) {
+        Set<String> out = new LinkedHashSet<>();
+        JSONArray a = readArr(c, key);
+        for (int i = 0; i < a.length(); i++) { String v = a.optString(i, ""); if (!v.isEmpty()) out.add(v); }
+        return out;
+    }
+    private static void writeSet(Context c, String key, Set<String> v) { prefs(c).edit().putString(key, new JSONArray(v).toString()).apply(); }
+
     // ---- bank SMS capture: opt-in switch + de-duplication ids derived with a per-install secret
     static boolean smsEnabled(Context c) { return prefs(c).getBoolean("sms_enabled", false); }
     static void setSmsEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("sms_enabled", on).apply(); }
@@ -80,13 +158,63 @@ final class UpiStore {
         }
     }
 
+    /** "2026-11-29T09:51:00+05:30" - local time WITH its UTC offset (works on every Android version). */
+    static String isoTime(long when) {
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        int off = tz.getOffset(when) / 60000;
+        String base = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new java.util.Date(when));
+        return base + String.format(Locale.US, "%s%02d:%02d", off < 0 ? "-" : "+", Math.abs(off) / 60, Math.abs(off) % 60);
+    }
+
     static void setConnected(Context c, long ts) { prefs(c).edit().putLong("connected_at", ts).apply(); }
     static long connectedAt(Context c) { return prefs(c).getLong("connected_at", 0L); }
 
+    // ---- the same payment seen twice (payment-app notification AND bank SMS)
+    static final String DUP_DROP = "drop";
+    static final String DUP_REVIEW = "possible_duplicate";
+
+    /**
+     * Records this capture and checks it against recent captures from the OTHER channel (5-minute window, same amount).
+     * Returns null (new payment), DUP_DROP (clearly the same payment: skip it) or DUP_REVIEW (same amount and time
+     * but the payee names disagree: keep it, but let the user check). Each earlier capture can be matched only once,
+     * so two genuine equal payments are both kept.
+     */
+    static synchronized String checkDuplicate(Context c, String channel, double amount, long when, String merchant) {
+        JSONArray cur = readArr(c, "recent"), next = new JSONArray();
+        String verdict = null;
+        for (int i = 0; i < cur.length(); i++) {
+            JSONObject o = cur.optJSONObject(i);
+            if (o == null || Math.abs(when - o.optLong("ts")) > 3 * DUP_WINDOW_MS) continue; // prune old entries
+            if (verdict == null && !o.optBoolean("used") && !channel.equals(o.optString("ch"))
+                    && Math.abs(o.optDouble("amt") - amount) < 0.005 && Math.abs(when - o.optLong("ts")) <= DUP_WINDOW_MS) {
+                verdict = BankSmsParser.namesAgree(merchant, o.optString("m", "")) ? DUP_DROP : DUP_REVIEW;
+                try { o.put("used", true); } catch (JSONException ignored) { }
+            }
+            next.put(o);
+        }
+        if (verdict == null || DUP_REVIEW.equals(verdict)) {
+            try { next.put(new JSONObject().put("ch", channel).put("amt", amount).put("ts", when).put("m", merchant == null ? "" : merchant).put("used", verdict != null)); } catch (JSONException ignored) { }
+        }
+        prefs(c).edit().putString("recent", next.toString()).apply();
+        return verdict;
+    }
+
+    /** False if this capture id was already handled (a re-posted notification), so it is not processed twice. */
+    static synchronized boolean markSeen(Context c, String id) {
+        JSONArray cur = readArr(c, "seen"), next = new JSONArray();
+        for (int i = 0; i < cur.length(); i++) if (id.equals(cur.optString(i))) return false;
+        for (int i = Math.max(0, cur.length() - 199); i < cur.length(); i++) next.put(cur.opt(i));
+        next.put(id);
+        prefs(c).edit().putString("seen", next.toString()).apply();
+        return true;
+    }
+
+    /** Adds an event for the currently linked account. */
     static synchronized void add(Context c, JSONObject ev) {
-        JSONArray cur = list(c);
+        JSONArray cur = readArr(c, KEY);
         try {
             for (int i = 0; i < cur.length(); i++) if (ev.getString("id").equals(cur.getJSONObject(i).optString("id"))) return; // de-dupe
+            ev.put("owner", owner(c));
         } catch (JSONException ignored) { return; }
         JSONArray next = new JSONArray();
         int start = Math.max(0, cur.length() - (MAX - 1));
@@ -95,12 +223,19 @@ final class UpiStore {
         prefs(c).edit().putString(KEY, next.toString()).apply();
     }
 
-    static synchronized void remove(Context c, java.util.Set<String> ids) {
-        JSONArray cur = list(c), keep = new JSONArray();
+    /** Removes uploaded events - only those belonging to the given account. */
+    static synchronized void remove(Context c, String owner, Set<String> ids) {
+        JSONArray cur = readArr(c, KEY), keep = new JSONArray();
         for (int i = 0; i < cur.length(); i++) {
             JSONObject o = cur.optJSONObject(i);
-            if (o != null && !ids.contains(o.optString("id"))) keep.put(o);
+            if (o != null && !(owner.equals(o.optString("owner", "")) && ids.contains(o.optString("id")))) keep.put(o);
         }
         prefs(c).edit().putString(KEY, keep.toString()).apply();
+    }
+
+    static Set<String> idsOf(JSONArray a) {
+        Set<String> s = new HashSet<>();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) s.add(o.optString("id")); }
+        return s;
     }
 }
