@@ -18,3 +18,4 @@ apps/api/.dev-secret
 apps/web/.tmp/
 *.jks
 *.keystore
+.vscode/
