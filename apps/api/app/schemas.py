@@ -186,7 +186,8 @@ class UpiEvent(Strict):
     amount: float = Field(gt=0, le=MAX_AMOUNT)
     timestamp: datetime
     merchant: str | None = Field(default=None, max_length=80)
-    mode: Literal["UPI"] = "UPI"
+    # How the money moved, detected on the phone from the message wording (a fixed code - never free text).
+    mode: Literal["UPI", "NEFT", "IMPS", "RTGS", "NETBANKING", "CREDIT_CARD", "DEBIT_CARD", "AUTOPAY", "ATM", "OTHER"] = "UPI"
     channel: Literal["notification", "sms"] | None = None
     review: ReviewReason | None = None  # set by the phone when a capture should be checked before it counts
     # "credit" = money received (stored as income). Older app versions send no direction: those are spends.

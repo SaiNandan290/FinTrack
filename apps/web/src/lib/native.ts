@@ -4,9 +4,9 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 export interface UpiLogEntry { ts: number; pkg: string; result: string }
 export type ReviewReason = "new_sender" | "unclear_wording" | "possible_duplicate" | "possible_self_transfer";
 export type CreditHint = "refund" | "cashback" | "salary" | "interest";
-export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI"; channel?: "notification" | "sms"; review?: ReviewReason; direction?: "debit" | "credit"; hint?: CreditHint }
+export interface UpiEvent { id: string; amount: number; timestamp: string; merchant: string | null; mode: "UPI" | "NEFT" | "IMPS" | "RTGS" | "NETBANKING" | "CREDIT_CARD" | "DEBIT_CARD" | "AUTOPAY" | "ATM" | "OTHER"; channel?: "notification" | "sms"; review?: ReviewReason; direction?: "debit" | "credit"; hint?: CreditHint }
 export interface SmsTestResult {
-  result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean; direction?: "debit" | "credit"; hint?: CreditHint;
+  result: string; masked: string; amount?: number; receiver?: string; rrnFound?: boolean; direction?: "debit" | "credit"; hint?: CreditHint; mode?: string;
   sender?: "known" | "new" | "not_bank" | "ignored"; review?: ReviewReason;
 }
 export interface NativeApi {

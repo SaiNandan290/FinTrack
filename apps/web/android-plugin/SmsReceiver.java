@@ -39,7 +39,7 @@ public class SmsReceiver extends BroadcastReceiver {
 
         StringBuilder body = new StringBuilder();
         for (SmsMessage m : msgs) if (m != null && m.getMessageBody() != null) body.append(m.getMessageBody());
-        String text = body.toString();
+        String text = BankSmsParser.clip(body.toString());
         long when = msgs[0].getTimestampMillis() > 0 ? msgs[0].getTimestampMillis() : System.currentTimeMillis();
         String tag = "sms:" + code;
 
@@ -70,7 +70,7 @@ public class SmsReceiver extends BroadcastReceiver {
                 .put("amount", p.amount)
                 .put("timestamp", UpiStore.isoTime(when))
                 .put("merchant", p.receiver == null ? JSONObject.NULL : p.receiver)
-                .put("mode", "UPI")
+                .put("mode", p.mode)
                 .put("channel", "sms");
             if (p.credit) { ev.put("direction", "credit"); if (p.hint != null) ev.put("hint", p.hint); }
             if (review != null) ev.put("review", review);

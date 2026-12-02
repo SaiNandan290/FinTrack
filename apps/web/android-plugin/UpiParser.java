@@ -16,8 +16,10 @@ public final class UpiParser {
         public final String merchant; // the other party: who you paid, or who paid you; may be null
         public final boolean credit;  // true = money received
         public final String hint;     // credits only: refund | salary | interest | cashback | null
-        Parsed(double amount, String merchant) { this(amount, merchant, false, null); }
-        Parsed(double amount, String merchant, boolean credit, String hint) { this.amount = amount; this.merchant = merchant; this.credit = credit; this.hint = hint; }
+        public final String mode;     // how the money moved (UPI unless the text says NEFT / IMPS / card ...)
+        Parsed(double amount, String merchant, boolean credit, String hint, String mode) {
+            this.amount = amount; this.merchant = merchant; this.credit = credit; this.hint = hint; this.mode = mode;
+        }
     }
 
     private static final Pattern AMOUNT = Pattern.compile("(?:₹|rs\\.?|inr)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
@@ -29,7 +31,7 @@ public final class UpiParser {
     // "You paid Rahul Kumar ₹500" (name between the verb and the amount)
     private static final Pattern NAME_BEFORE_AMOUNT = Pattern.compile("\\b(?:paid|sent|transferred)\\s+([A-Za-z][A-Za-z0-9&'.\\- ]{1,48}?)\\s*(?:₹|rs\\.?\\s*\\d|inr\\s*\\d)", Pattern.CASE_INSENSITIVE);
     private static final Pattern STOP = Pattern.compile("^(you|your|paid|pay|sent|send|transferred|payment|successful|successfully|upi|bank|debited|amount|money|rs|inr)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern VPA = Pattern.compile("[\\w.\\-]+@[\\w\\-]+");
+    private static final Pattern VPA = Pattern.compile("[\\w.\\-]{1,64}@[\\w\\-]{1,64}");
     private static final Pattern DIGIT_RUN = Pattern.compile("\\d{4,}");
     private static final Pattern MASK = Pattern.compile("[xX*]{2,}\\s?\\d*");
 
@@ -68,7 +70,7 @@ public final class UpiParser {
             Matcher nb = NAME_BEFORE_AMOUNT.matcher(all);
             if (nb.find()) merchant = scrub(dropLeadingFiller(nb.group(1)));
         }
-        return new Parsed(amount, merchant);
+        return new Parsed(amount, merchant, false, null, BankSmsParser.paymentMode(all, "UPI"));
     }
 
     /** Money you received, or null. */
@@ -87,7 +89,7 @@ public final class UpiParser {
             Matcher sm = SENT_YOU.matcher(all);
             if (sm.find()) payer = scrub(dropLeadingFiller(sm.group(1).replaceAll("(?i)^(money received|payment received|received)\\s*", "")));
         }
-        return new Parsed(amount, payer, true, BankSmsParser.creditHint(all));
+        return new Parsed(amount, payer, true, BankSmsParser.creditHint(all), BankSmsParser.paymentMode(all, "UPI"));
     }
 
     /** Payment made (debit) or money received (credit); null for anything else. */

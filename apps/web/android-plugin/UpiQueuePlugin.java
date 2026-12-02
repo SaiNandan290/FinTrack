@@ -126,7 +126,7 @@ public class UpiQueuePlugin extends Plugin {
     @PluginMethod
     public void testSms(PluginCall call) {
         String text = call.getString("text", "");
-        if (text != null && text.length() > 2000) text = text.substring(0, 2000);
+        text = BankSmsParser.clip(text);
         String sender = call.getString("sender", "");
         JSObject o = new JSObject().put("result", BankSmsParser.explainAny(text)).put("masked", BankSmsParser.maskForSharing(text));
         if (sender != null && !sender.trim().isEmpty()) {
@@ -140,6 +140,7 @@ public class UpiQueuePlugin extends Plugin {
         if (p != null) {
             o.put("amount", p.amount);
             o.put("direction", p.credit ? "credit" : "debit");
+            o.put("mode", p.mode);
             if (p.hint != null) o.put("hint", p.hint);
             if (p.receiver != null) o.put("receiver", p.receiver);
             o.put("rrnFound", p.rrn != null);

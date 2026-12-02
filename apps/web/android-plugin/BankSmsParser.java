@@ -17,9 +17,9 @@ public final class BankSmsParser {
         public final String rrn;      // may be null
         public final boolean credit;  // true = money came IN to your account
         public final String hint;     // credits only: "refund" | "salary" | "interest" | "cashback" | null
-        Parsed(double amount, String receiver, String rrn) { this(amount, receiver, rrn, false, null); }
-        Parsed(double amount, String receiver, String rrn, boolean credit, String hint) {
-            this.amount = amount; this.receiver = receiver; this.rrn = rrn; this.credit = credit; this.hint = hint;
+        public final String mode;     // UPI | NEFT | IMPS | RTGS | NETBANKING | CREDIT_CARD | DEBIT_CARD | AUTOPAY | ATM | OTHER
+        Parsed(double amount, String receiver, String rrn, boolean credit, String hint, String mode) {
+            this.amount = amount; this.receiver = receiver; this.rrn = rrn; this.credit = credit; this.hint = hint; this.mode = mode;
         }
     }
 
@@ -61,7 +61,7 @@ public final class BankSmsParser {
     private static final Pattern RRN3 = Pattern.compile("\\b(\\d{12})\\b");
 
     private static final String NAME = "[A-Za-z][A-Za-z0-9 .&'\\-]{1,40}?";
-    private static final Pattern R_VPA_NAME = Pattern.compile("\\S+@[\\w\\-]+\\s*\\((" + NAME + ")\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_VPA_NAME = Pattern.compile("\\S{1,64}@[\\w\\-]{1,64}\\s*\\((" + NAME + ")\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_UPI_P2 = Pattern.compile("UPI/P2[AM]/\\d+/(" + NAME + ")(?=\\s+(?:SMS|FRWD|if|not|call)\\b|\\s*[.\\-/]|$)", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_UPI_DASH = Pattern.compile("UPI-\\d{9,14}-(" + NAME + ")(?=\\s*[.,;]|\\s+(?:avl|bal|ref\\w*|not|call)\\b|$)", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_CREDITED = Pattern.compile(";\\s*(" + NAME + ")\\s+credited", Pattern.CASE_INSENSITIVE);
@@ -74,12 +74,36 @@ public final class BankSmsParser {
         + "(?=\\s*\\(|\\s+-\\s+|\\s+(?:ref\\w*|on|dt|date|upi|rrn|via|from|using|utr|not|if|call|sms|in|to|is|has|for|at|info|avl|bal)\\b|\\s*[.,;:]|\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}|$)",
         Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern VPA = Pattern.compile("[\\w.\\-]+@[\\w\\-]+");
+    // ---- how the money moved (sent to the server as a fixed code, never as text)
+    private static final Pattern M_CREDIT_CARD = Pattern.compile("\\bcredit\\s*card\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_DEBIT_CARD = Pattern.compile("\\bdebit\\s*card\\b|\\b(?:pos|ecom|e-com)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_CARD = Pattern.compile("\\bcard\\s*(?:no\\.?\\s*)?(?:ending\\s*(?:with|in)?\\s*)?[xX*]+\\s?\\d{2,6}|\\bcard\\s+ending\\s*(?:with|in)?\\s*\\d{3,6}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_ATM = Pattern.compile("\\b(?:atm|cash\\s+withdrawal)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_UPI = Pattern.compile("\\bupi\\b|\\bvpa\\b|[\\w.\\-]{1,64}@(?:ok\\w+|ybl|ibl|axl|paytm|upi|apl|yapl|ikwik|fbl|idfcbank|kotak|icici|hdfcbank|sbi|pthdfc|ptsbi|ptyes|ptaxis)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_AUTOPAY = Pattern.compile("\\b(?:nach|ecs|mandate|auto[- ]?debit|autopay|standing\\s+instruction|si\\s+txn|e-?mandate)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_NEFT = Pattern.compile("\\bneft\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_IMPS = Pattern.compile("\\bimps\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_RTGS = Pattern.compile("\\brtgs\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern M_NETBANKING = Pattern.compile("\\b(?:net\\s?banking|internet\\s+banking|online\\s+banking|billdesk|bill\\s?pay)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** Payee after "towards" ("towards BillDesk-AIRTEL"), after a mandate ("NACH mandate NETFLIX") or a card shop ("at AMAZON"). */
+    private static final String NAME_END = "(?=\\s*\\(|\\s+(?:ref\\w*|on|dt|date|upi|rrn|via|from|using|utr|not|if|call|sms|for|is|has|info|avl|bal|txn)\\b|\\s*[.,;]|\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}|$)";
+    private static final Pattern R_TOWARDS = Pattern.compile("\\btowards\\s+(?!(?:upi|your|you|a/c|ac|acct|account|card|loan|emi|payment|the|bill|transfer|neft|imps|rtgs)\\b)(" + NAME + ")" + NAME_END, Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_MANDATE = Pattern.compile("\\b(?:mandate|nach|ecs|autopay|auto[- ]?debit)\\s+(?:for\\s+|to\\s+|of\\s+|by\\s+)?(?!(?:no|ref|id|umrn|mandate|ecs|nach|txn|debit|registered|on|for|of|to)\\b)(" + NAME + ")" + NAME_END, Pattern.CASE_INSENSITIVE);
+    private static final Pattern R_AT = Pattern.compile("\\bat\\s+(?!(?:atm|pos|your|the|branch|bank|ist|merchant)\\b)(" + NAME + ")" + NAME_END, Pattern.CASE_INSENSITIVE);
+    /** Payment-gateway prefixes in front of the real biller: "BillDesk-AIRTEL" -> "AIRTEL", "RAZORPAY SWIGGY" -> "SWIGGY". */
+    private static final Pattern GATEWAY = Pattern.compile("^(?:billdesk|bill\\s?desk|razorpay|rzp|payu|ccavenue|cashfree|paytm\\s?pg|pinelabs|juspay|bd|easebuzz)\\b[\\s\\-.]*", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern VPA = Pattern.compile("[\\w.\\-]{1,64}@[\\w\\-]{1,64}");
     private static final Pattern DIGIT_RUN = Pattern.compile("\\d{4,}");
     private static final Pattern MASK = Pattern.compile("[xX*]{2,}\\s?\\d*");
     private static final Pattern GENERIC = Pattern.compile("^(your|you|a/c|ac|account|acct|bank|upi|self|own|vpa|merchant)\\b.*", Pattern.CASE_INSENSITIVE);
 
     private BankSmsParser() {}
+
+    /** Real bank alerts are well under this; longer input is cut so a hostile message can't make parsing slow. */
+    public static final int MAX_LEN = 1000;
+    public static String clip(String s) { return s == null || s.length() <= MAX_LEN ? s : s.substring(0, MAX_LEN); }
 
     /** Alphanumeric business sender (any company), as opposed to a phone number. */
     public static boolean isBankSender(String address) {
@@ -139,7 +163,7 @@ public final class BankSmsParser {
     public static Parsed parseCredit(String body) {
         if (!"ok".equals(explainCredit(body))) return null;
         String all = body.trim();
-        return new Parsed(amountOf(all), payerOf(all), rrnOf(all), true, creditHint(all));
+        return new Parsed(amountOf(all), payerOf(all), rrnOf(all), true, creditHint(all), paymentMode(all, "OTHER"));
     }
 
     /** Short result code for a credit: ok | not_credit | rejected | card_credit | no_amount | empty. Never any text. */
@@ -162,6 +186,25 @@ public final class BankSmsParser {
         return explain(body);
     }
 
+    /**
+     * How the money moved, from the message wording: UPI | NEFT | IMPS | RTGS | NETBANKING | CREDIT_CARD | DEBIT_CARD |
+     * AUTOPAY | ATM, or {@code dflt} when the message does not say. Only this fixed code is sent - never any text.
+     */
+    public static String paymentMode(String all, String dflt) {
+        if (all == null) return dflt;
+        if (M_CREDIT_CARD.matcher(all).find()) return "CREDIT_CARD";
+        if (M_ATM.matcher(all).find()) return "ATM";
+        if (M_DEBIT_CARD.matcher(all).find()) return "DEBIT_CARD";
+        if (M_CARD.matcher(all).find()) return "CREDIT_CARD"; // "spent on Card XX4321" alerts are credit-card alerts; debit-card ones say "debit card"/"POS"
+        if (M_UPI.matcher(all).find()) return "UPI";
+        if (M_AUTOPAY.matcher(all).find()) return "AUTOPAY";
+        if (M_NEFT.matcher(all).find()) return "NEFT";
+        if (M_IMPS.matcher(all).find()) return "IMPS";
+        if (M_RTGS.matcher(all).find()) return "RTGS";
+        if (M_NETBANKING.matcher(all).find()) return "NETBANKING";
+        return dflt;
+    }
+
     /** refund | cashback | salary | interest | null - only a label for the category; no text leaves the phone. */
     public static String creditHint(String all) {
         if (all == null) return null;
@@ -175,7 +218,7 @@ public final class BankSmsParser {
     private static String payerOf(String all) {
         for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_UPI_DASH, R_FROM }) {
             Matcher m = p.matcher(all);
-            while (m.find()) { String c = scrub(m.group(1)); if (c != null) return c; }
+            while (m.find()) { String c = scrub(GATEWAY.matcher(m.group(1).trim()).replaceFirst("")); if (c != null) return c; }
         }
         return null;
     }
@@ -184,7 +227,7 @@ public final class BankSmsParser {
         if (explain(body).equals("ok") == false) return null;
         String all = body.trim();
         double amount = amountOf(all);
-        return new Parsed(amount, receiverOf(all), rrnOf(all));
+        return new Parsed(amount, receiverOf(all), rrnOf(all), false, null, paymentMode(all, "OTHER"));
     }
 
     /** Short result code only - never any of the text. */
@@ -220,9 +263,9 @@ public final class BankSmsParser {
     }
 
     private static String receiverOf(String all) {
-        for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_UPI_DASH, R_CREDITED, R_TO }) {
+        for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_UPI_DASH, R_CREDITED, R_TO, R_TOWARDS, R_MANDATE, R_AT }) {
             Matcher m = p.matcher(all);
-            while (m.find()) { String c = scrub(m.group(1)); if (c != null) return c; }
+            while (m.find()) { String c = scrub(GATEWAY.matcher(m.group(1).trim()).replaceFirst("")); if (c != null) return c; }
         }
         return null;
     }

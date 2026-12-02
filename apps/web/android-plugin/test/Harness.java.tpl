@@ -69,6 +69,7 @@ class T {
     for (String b : bad) if (BankSmsParser.isBankSender(b)) { fail++; System.out.println("FAIL sender should be rejected: " + b); }
     securityTests();
     creditTests();
+    modeTests();
   }
 
   static void t(String name, boolean cond) { if (!cond) { fail++; System.out.println("FAIL " + name); } }
@@ -170,5 +171,36 @@ class T {
     chk("notif explainAny in", UpiParser.explainAny("Money received", "You received ₹500 from Rahul"), "ok_in");
     chk("notif explainAny out", UpiParser.explainAny("Paid", "You paid ₹500 to Rahul"), "ok");
     chk("notif explainAny request", UpiParser.explainAny("Request", "Rahul requested ₹500"), "not_debit");
+  }
+
+  static void md(String name, String body, String mode, String receiver, Boolean credit) {
+    BankSmsParser.Parsed p = BankSmsParser.parseAny(body);
+    boolean ok = p != null && mode.equals(p.mode) && java.util.Objects.equals(p.receiver, receiver) && p.credit == credit;
+    if (!ok) { fail++; System.out.println("FAIL mode " + name + " -> " + (p == null ? "null" : p.mode + " / " + p.receiver + " / " + (p.credit ? "IN" : "OUT"))); }
+  }
+  static void modeTests() {
+    md("neft-out", "Rs 5,000.00 debited from A/c XX1234 on 02-12-26 via NEFT to RAHUL KUMAR. Ref N336260123456. Avl Bal Rs 20,000", "NEFT", "Rahul Kumar", false);
+    md("imps-out", "INR 2,000.00 debited from your A/c XX1234 for IMPS txn to PRIYA SHARMA on 02-12-26. IMPS Ref No 433612345678", "IMPS", "Priya Sharma", false);
+    md("rtgs-out", "Rs.12,000 debited from A/c XX1234 by RTGS to ACME LANDLORD LLP. UTR HDFCR52026120212345", "RTGS", "Acme Landlord Llp", false);
+    md("netbanking-biller", "Your A/c XX1234 is debited for Rs.1,499.00 towards BillDesk-AIRTEL on 02-12-26 via NetBanking. Avl Bal Rs 18,501", "NETBANKING", "Airtel", false);
+    md("razorpay-biller", "Rs 349 debited from A/c XX1234 towards RAZORPAY SWIGGY on 02-12-26", "OTHER", "Swiggy", false);
+    md("nach", "Rs 899 debited from A/c XX1234 for NACH/ECS mandate NETFLIX on 02-12-26", "AUTOPAY", "Netflix", false);
+    md("card-shop", "Rs 899 spent on Card x4321 at AMAZON on 12-10-24", "CREDIT_CARD", "Amazon", false);
+    md("credit-card", "Rs 2,450.00 spent on HDFC Bank Credit Card XX4321 at ZOMATO on 02-12-26. Avl Lmt Rs 50,000", "CREDIT_CARD", "Zomato", false);
+    md("debit-card-pos", "Rs 640.00 debited from A/c XX1234 for POS txn at DMART on 02-12-26", "DEBIT_CARD", "Dmart", false);
+    md("atm", "Rs 2,000 withdrawn at ATM from A/c XX1234 on 02-12-26", "ATM", null, false);
+    md("upi-out", "Rs.500.00 debited from A/c XX1234 to Rahul Kumar. UPI Ref 428112345682", "UPI", "Rahul Kumar", false);
+    md("upi-vpa", "Sent Rs.80.00 From HDFC Bank A/c *1234 To 9876543210@ybl On 12/10/24 Ref 428112345684", "UPI", null, false);
+    md("neft-in", "INR 25,000.00 credited to A/c XX1234 on 02-12-26 by NEFT from RAHUL KUMAR. Ref N336260999999", "NEFT", "Rahul Kumar", true);
+    md("imps-in", "Rs 3,000 credited to your A/c XX1234 via IMPS from PRIYA S. IMPS Ref 433612349999", "IMPS", "Priya S", true);
+    md("upi-in", "Dear Customer, Acct XX123 is credited with Rs 1,200.00 on 12-Oct-24 from PRIYA SHARMA. UPI:428112345693", "UPI", "Priya Sharma", true);
+    md("unknown", "Rs 45 debited from A/c XX1234 to Zepto Marketplace on 12-10-24", "OTHER", "Zepto Marketplace", false);
+    // "towards UPI payment to NAME" still finds the payee after "to"
+    md("towards-upi", "Your A/c XX1234 has been debited by INR 120.00 on 12-OCT-24 towards UPI payment to Chai Point. UPI Ref 428112345679", "UPI", "Chai Point", false);
+    // notifications: UPI apps default to UPI; a bank app saying NEFT is labelled NEFT
+    UpiParser.Parsed n1 = UpiParser.parseAny("Payment successful", "You paid ₹349.00 to Swiggy");
+    t("notif upi", n1 != null && "UPI".equals(n1.mode));
+    UpiParser.Parsed n2 = UpiParser.parseAny("HDFC Bank", "Rs 5,000 debited from A/c XX1234 via NEFT to Rahul K on 02-12");
+    t("notif neft", n2 != null && "NEFT".equals(n2.mode));
   }
 }

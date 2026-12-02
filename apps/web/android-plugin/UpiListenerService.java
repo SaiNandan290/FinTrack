@@ -63,7 +63,7 @@ public class UpiListenerService extends NotificationListenerService {
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence big = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
         CharSequence text = big != null ? big : x.getCharSequence(Notification.EXTRA_TEXT);
-        String t = title == null ? null : title.toString(), b = text == null ? null : text.toString();
+        String t = title == null ? null : BankSmsParser.clip(title.toString()), b = text == null ? null : BankSmsParser.clip(text.toString());
         if (!allowed) {
             // debug builds only: note the PACKAGE NAME of unlisted apps that post payment-looking notifications, so it can be added
             if (UpiParser.mentionsAmount(t, b)) UpiStore.addLog(getApplicationContext(), pkg, "unlisted_app");
@@ -85,7 +85,7 @@ public class UpiListenerService extends NotificationListenerService {
                 .put("amount", p.amount)
                 .put("timestamp", UpiStore.isoTime(sbn.getPostTime()))
                 .put("merchant", p.merchant == null ? JSONObject.NULL : p.merchant)
-                .put("mode", "UPI")
+                .put("mode", p.mode)
                 .put("channel", "notification");
             if (p.credit) { ev.put("direction", "credit"); if (p.hint != null) ev.put("hint", p.hint); }
             if (dup != null) ev.put("review", dup);

@@ -69,3 +69,17 @@ def test_credits_are_scrubbed_and_owned_like_spends(client, auth, auth2):
     # another account replaying the same id gets nothing back and cannot overwrite it
     assert client.post("/upi/ingest", json={"events": [e]}, headers=auth2).json() == []
     assert client.get("/transactions", headers=auth2).json() == []
+
+
+def test_payment_method_comes_from_the_phone_mode_code(client, auth):
+    modes = ["UPI", "NEFT", "IMPS", "RTGS", "NETBANKING", "AUTOPAY", "CREDIT_CARD", "DEBIT_CARD", "ATM", "OTHER"]
+    out = client.post("/upi/ingest", json={"events": [ev(100 + i, "Airtel", mode=m) for i, m in enumerate(modes)]}, headers=auth).json()
+    assert [t["payment_method"] for t in out] == ["upi", "net banking", "net banking", "net banking", "net banking",
+                                                 "net banking", "credit card", "debit card", "cash", "other"]
+    # a NEFT salary credit keeps both its direction and its method
+    t = client.post("/upi/ingest", json={"events": [ev(45000, "Acme Ltd", mode="NEFT", direction="credit", hint="salary")]},
+                    headers=auth).json()[0]
+    assert (t["kind"], t["category"], t["payment_method"]) == ("income", "Salary", "net banking")
+    # only the fixed codes are accepted - no free text in this field
+    for bad in ("upi", "neft", "Card XX1234", "NEFT to Rahul 9876543210", ""):
+        assert client.post("/upi/ingest", json={"events": [ev(10, mode=bad)]}, headers=auth).status_code == 422, bad

@@ -12,6 +12,11 @@ from ..services.upi import sanitize_merchant
 
 router = APIRouter(prefix="/upi", tags=["upi"])
 
+# Phone's payment-mode code -> the app's payment methods (the same list the transaction form offers).
+PAYMENT_METHOD = {"UPI": "upi", "NEFT": "net banking", "IMPS": "net banking", "RTGS": "net banking",
+                  "NETBANKING": "net banking", "AUTOPAY": "net banking", "CREDIT_CARD": "credit card",
+                  "DEBIT_CARD": "debit card", "ATM": "cash", "OTHER": "other"}
+
 
 @router.post("/ingest", response_model=list[TxOut])
 def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -42,7 +47,7 @@ def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Dep
         # Captures the phone was unsure about (sender seen for the first time, unclear wording, possible duplicate,
         # possible transfer between your own accounts) wait as "pending" until the user confirms; the rest count at once.
         t = Transaction(id=ev.id, user_id=user.id, kind=kind, amount=round(ev.amount, 2), category=cat,
-                        payment_method="upi", priority=resolve_priority(cat, rules), description=merchant,
+                        payment_method=PAYMENT_METHOD[ev.mode], priority=resolve_priority(cat, rules), description=merchant,
                         date=ev.timestamp.date(), source="upi", updated_at=utcnow(),
                         status="pending" if ev.review else "confirmed", review_reason=ev.review, category_source=cat_source)
         db.add(t)
