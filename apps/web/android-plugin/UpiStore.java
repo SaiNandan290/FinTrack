@@ -135,6 +135,10 @@ final class UpiStore {
     static boolean smsEnabled(Context c) { return prefs(c).getBoolean("sms_enabled", false); }
     static void setSmsEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("sms_enabled", on).apply(); }
 
+    // ---- money received: logged as income by default; the user can switch it off (applies to SMS and notifications)
+    static boolean creditsEnabled(Context c) { return prefs(c).getBoolean("credits_enabled", true); }
+    static void setCreditsEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("credits_enabled", on).apply(); }
+
     /** UUID-shaped id = HMAC-SHA256(per-install random secret, key). Stable for dedupe, not reversible to the RRN. */
     static synchronized String keyedId(Context c, String key) {
         try {
@@ -174,18 +178,23 @@ final class UpiStore {
     static final String DUP_REVIEW = "possible_duplicate";
 
     /**
-     * Records this capture and checks it against recent captures from the OTHER channel (5-minute window, same amount).
+     * Records this capture and checks it against recent captures from the OTHER channel (5-minute window, same amount,
+     * same direction - money in is never matched with money out).
      * Returns null (new payment), DUP_DROP (clearly the same payment: skip it) or DUP_REVIEW (same amount and time
      * but the payee names disagree: keep it, but let the user check). Each earlier capture can be matched only once,
      * so two genuine equal payments are both kept.
      */
     static synchronized String checkDuplicate(Context c, String channel, double amount, long when, String merchant) {
+        return checkDuplicate(c, channel, false, amount, when, merchant);
+    }
+
+    static synchronized String checkDuplicate(Context c, String channel, boolean credit, double amount, long when, String merchant) {
         JSONArray cur = readArr(c, "recent"), next = new JSONArray();
         String verdict = null;
         for (int i = 0; i < cur.length(); i++) {
             JSONObject o = cur.optJSONObject(i);
             if (o == null || Math.abs(when - o.optLong("ts")) > 3 * DUP_WINDOW_MS) continue; // prune old entries
-            if (verdict == null && !o.optBoolean("used") && !channel.equals(o.optString("ch"))
+            if (verdict == null && !o.optBoolean("used") && !channel.equals(o.optString("ch")) && credit == o.optBoolean("in")
                     && Math.abs(o.optDouble("amt") - amount) < 0.005 && Math.abs(when - o.optLong("ts")) <= DUP_WINDOW_MS) {
                 verdict = BankSmsParser.namesAgree(merchant, o.optString("m", "")) ? DUP_DROP : DUP_REVIEW;
                 try { o.put("used", true); } catch (JSONException ignored) { }
@@ -193,10 +202,17 @@ final class UpiStore {
             next.put(o);
         }
         if (verdict == null || DUP_REVIEW.equals(verdict)) {
-            try { next.put(new JSONObject().put("ch", channel).put("amt", amount).put("ts", when).put("m", merchant == null ? "" : merchant).put("used", verdict != null)); } catch (JSONException ignored) { }
+            try { next.put(new JSONObject().put("ch", channel).put("amt", amount).put("ts", when).put("m", merchant == null ? "" : merchant).put("in", credit).put("used", verdict != null)); } catch (JSONException ignored) { }
         }
         prefs(c).edit().putString("recent", next.toString()).apply();
         return verdict;
+    }
+
+    /** True if this id was already handled (read-only check). */
+    static synchronized boolean wasSeen(Context c, String id) {
+        JSONArray cur = readArr(c, "seen");
+        for (int i = 0; i < cur.length(); i++) if (id.equals(cur.optString(i))) return true;
+        return false;
     }
 
     /** False if this capture id was already handled (a re-posted notification), so it is not processed twice. */

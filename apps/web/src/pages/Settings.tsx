@@ -6,7 +6,7 @@ import { api, ApiError, downloadExport, getApiUrl, logout, pinServer, setApiUrl,
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { Native } from "../lib/native";
 import { RESULT_LABEL } from "../lib/labels";
-import { allowApp, allowedApps, disableSms, enableSms, forgetUpiAccount, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, trustSender, untrustSender, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
+import { allowApp, allowedApps, creditsEnabled, setCreditsEnabled, disableSms, enableSms, forgetUpiAccount, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, trustSender, untrustSender, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
 
 export default function Settings() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ email: string; email_notifications: boolean; account_id: string; ai_enabled: boolean; learn_categories: boolean; is_admin: boolean }>("/auth/me") });
@@ -18,6 +18,7 @@ export default function Settings() {
   const [upi, setUpi] = useState({ granted: false, pending: 0 });
   const [apps, setApps] = useState<string[]>([]);
   const [sms, setSms] = useState({ granted: false, enabled: false });
+  const [credits, setCredits] = useState(true);
   const [trusted, setTrusted] = useState<string[]>([]);
   const [foundAt, setFoundAt] = useState<string | null>(null);
   const [pkgInput, setPkgInput] = useState("");
@@ -28,7 +29,7 @@ export default function Settings() {
   const [phoneIps, setPhoneIps] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
-  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps(), smsStatus()]).then(([granted, pending, d, a, sm]) => { setUpi({ granted, pending }); setDiag(d); setTrusted(d.trustedSenders); setApps(a); setSms(sm); });
+  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps(), smsStatus(), creditsEnabled()]).then(([granted, pending, d, a, sm, cr]) => { setUpi({ granted, pending }); setDiag(d); setTrusted(d.trustedSenders); setApps(a); setSms(sm); setCredits(cr); });
   useEffect(() => {
     if (!isNative) return;
     refreshUpi();
@@ -67,7 +68,7 @@ export default function Settings() {
     const seen = new Set<string>(), out: UpiLogEntry[] = [];
     for (const e of [...diag.log].reverse()) {
       const sender = senderOf(e.pkg);
-      const needs = (sender && ["not_bank_sender", "captured_review_new_sender"].includes(e.result) && !trusted.includes(sender))
+      const needs = (sender && ["not_bank_sender", "captured_review_new_sender", "captured_in_review_new_sender"].includes(e.result) && !trusted.includes(sender))
         || (e.result === "unlisted_app" && !apps.includes(e.pkg));
       if (needs && !seen.has(e.pkg)) { seen.add(e.pkg); out.push(e); }
     }
@@ -112,19 +113,21 @@ export default function Settings() {
       {isNative && (
         <Card className="space-y-3">
           <h2 className="font-display text-lg">UPI auto-capture</h2>
-          <p className="text-sm text-muted">Payments are read automatically in the background once notification access is on - even when FinTrack is closed. Only the amount, time and merchant name are kept; account numbers, UPI IDs, phone numbers and reference IDs are discarded on the phone. Captured payments are uploaded about once a minute while the app is open and every time you open it. "Upload now" just does it immediately.</p>
+          <p className="text-sm text-muted">Payments you make and money you receive are read automatically in the background once notification access is on - even when FinTrack is closed. Only the amount, direction, time and the other person's or merchant's name are kept; account numbers, UPI IDs, phone numbers and reference IDs are discarded on the phone. Captured payments are uploaded about once a minute while the app is open and every time you open it. "Upload now" just does it immediately.</p>
           <ul className="text-sm space-y-1">
             <li>Notification access: <b className={upi.granted ? "text-low" : "text-high"}>{upi.granted ? "on" : "off"}</b></li>
             <li>Capture service: <b className={diag.connectedAt ? "text-low" : "text-high"}>{diag.connectedAt ? `running (connected ${new Date(diag.connectedAt).toLocaleString("en-IN")})` : "not connected yet"}</b>{!diag.connectedAt && upi.granted && <span className="text-muted"> - switch notification access off and on again for FinTrack</span>}</li>
             <li>Waiting to upload: <b>{upi.pending}</b></li>
           </ul>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={credits} onChange={async (e) => { try { setCredits(await setCreditsEnabled(e.target.checked)); } catch { toast("Could not change this setting", "err"); } }} />
+            <span>Also log money received as income <span className="block text-xs text-muted">Salary, refunds, interest and UPI payments from people, from the same bank SMS and payment-app notifications. Payment requests, failed payments, offers, wallet/reward points and credit-card bill payments are never counted. A transfer between your own accounts waits for you to confirm. Captured income is used for your monthly income only if you haven't entered it yourself.</span></span></label>
           <div className="flex flex-wrap gap-2">
             {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
             <Btn variant="soft" onClick={async () => { try { const n = await syncUpi(); toast(n ? `${n} payment${n === 1 ? "" : "s"} uploaded` : "Nothing waiting to upload", n ? "ok" : "info"); qc.invalidateQueries(); } catch (e) { toast(e instanceof ApiError ? e.message : "Upload failed - check the server address on the login screen", "err"); } refreshUpi(); }}>Upload now</Btn>
           </div>
           <div className="space-y-2 rounded-2xl border border-line/60 p-3">
             <p className="text-sm font-medium">Bank SMS capture <span className={sms.enabled ? "text-low" : "text-muted"}>({sms.enabled ? "on" : "off"})</span></p>
-            <p className="text-xs text-muted">For payment apps that show no notification. Uses Android's <b>receive-only</b> SMS permission: FinTrack can see new messages as they arrive but can never read your inbox. Messages from people, phone numbers and promotional senders are dropped untouched. Debit alerts from banks on the built-in list (IDFC FIRST, SBI, HDFC, ICICI, Axis, Kotak and 40+ others) are recorded automatically from any of your accounts. A business sender that is not on the list is used only if the message looks like a real bank alert (masked account number + debit), and its first payment waits for you to confirm - tap "Always trust this sender" once if it is your bank. Text is parsed in memory and never saved or logged; only the amount, receiver name and time are kept.</p>
+            <p className="text-xs text-muted">For payment apps that show no notification. Uses Android's <b>receive-only</b> SMS permission: FinTrack can see new messages as they arrive but can never read your inbox. Messages from people, phone numbers and promotional senders are dropped untouched. Debit and credit alerts from banks on the built-in list (IDFC FIRST, SBI, HDFC, ICICI, Axis, Kotak and 40+ others) are recorded automatically from any of your accounts. A business sender that is not on the list is used only if the message looks like a real bank alert (masked account number + debit or credit wording), and its first message waits for you to confirm - tap "Always trust this sender" once if it is your bank. "Sent you money by mistake" texts from phone numbers are never read. Text is parsed in memory and never saved or logged; only the amount, direction, the other party's name and time are kept.</p>
             <div className="flex flex-wrap gap-2">
               {!sms.enabled
                 ? <Btn onClick={async () => { try { const r = await enableSms(); setSms(r); toast(r.enabled ? "Bank SMS capture is on" : "Permission was not granted", r.enabled ? "ok" : "err"); } catch { toast("Could not enable SMS capture", "err"); } }}>Turn on (asks for SMS permission)</Btn>

@@ -15,6 +15,8 @@ Security and privacy by design:
     memory from the user's own rows when needed and then discarded - no model files (no pickle), no cache shared
     between users, no receiver names in logs or evaluation output.
   * Bounded work: at most MAX_EXAMPLES most recent labelled rows per build.
+  * Spends and income are learned separately: a friend you pay for dinner ("Food") and who pays you back for rent
+    ("Rent share") never mix, and income categories are never suggested for spends.
 """
 import math
 import re
@@ -128,19 +130,19 @@ class Learner:
         return None, None
 
 
-def _labelled(db: Session, user_id: int) -> list[Transaction]:
+def _labelled(db: Session, user_id: int, kind: str = "expense") -> list[Transaction]:
     rows = (db.query(Transaction)
-            .filter(Transaction.user_id == user_id, Transaction.deleted.is_(False),
+            .filter(Transaction.user_id == user_id, Transaction.deleted.is_(False), Transaction.kind == kind,
                     Transaction.category_source.in_(LABEL_SOURCES))
             .order_by(Transaction.updated_at.desc()).limit(MAX_EXAMPLES).all())
     return list(reversed(rows))  # oldest first, so later choices overwrite earlier ones in memory
 
 
-def build(db: Session, user: User) -> Learner:
+def build(db: Session, user: User, kind: str = "expense") -> Learner:
     learner = Learner()
     if user.learn_categories is False:
         return learner
-    for t in _labelled(db, user.id):
+    for t in _labelled(db, user.id, kind):
         learner.learn(t.description, t.category)
     return learner
 
@@ -152,6 +154,22 @@ def categorize_for(learner: Learner | None, text: str | None) -> tuple[str, str]
         if cat:
             return cat, "learned"
     return (categorize(text) or MISC), "auto"
+
+
+INCOME = "Income"
+# Category for money received, from the type the phone recognised in the bank message (no text is sent).
+INCOME_HINTS = {"refund": "Refund", "cashback": "Cashback", "salary": "Salary", "interest": "Interest"}
+
+
+def categorize_income(learner: Learner | None, payer: str | None, hint: str | None = None) -> tuple[str, str]:
+    """(category, category_source) for money received: your past choice for this payer / your learned income
+    categories -> the type of credit (refund, salary...) -> "Income". Spend keyword rules are never used here,
+    so a refund from Swiggy is not filed as "Food" income."""
+    if learner is not None:
+        cat, _how = learner.suggest(payer)
+        if cat:
+            return cat, "learned"
+    return INCOME_HINTS.get(hint or "", INCOME), "auto"
 
 
 def evaluate(db: Session, user: User) -> dict:

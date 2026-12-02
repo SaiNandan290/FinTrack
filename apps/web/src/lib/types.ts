@@ -7,13 +7,14 @@ export interface Tx {
   id: string; kind: "expense" | "income"; amount: number; category: string; payment_method: string; priority: Priority;
   priority_overridden: boolean; description: string | null; date: string; is_recurring: boolean;
   status: "confirmed" | "pending"; source: string; deleted: boolean; updated_at: string;
-  review_reason?: "new_sender" | "unclear_wording" | "possible_duplicate" | null;
+  review_reason?: "new_sender" | "unclear_wording" | "possible_duplicate" | "possible_self_transfer" | null;
   category_source?: "user" | "import" | "learned" | "auto" | null;
 }
 export const REVIEW_LABEL: Record<string, string> = {
   new_sender: "new SMS sender - check it's your bank",
   unclear_wording: "unclear message - check it was a payment",
   possible_duplicate: "maybe captured twice - delete one if so",
+  possible_self_transfer: "looks like a transfer between your own accounts - if so, delete it (and the matching payment)",
 };
 export interface TxInput {
   id?: string; kind: "expense" | "income"; amount: number; category: string; payment_method: string; priority?: Priority | null;

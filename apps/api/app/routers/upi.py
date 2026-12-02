@@ -15,11 +15,13 @@ router = APIRouter(prefix="/upi", tags=["upi"])
 
 @router.post("/ingest", response_model=list[TxOut])
 def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Accepts events already redacted on the phone. Idempotent on event id. Extra fields are rejected."""
+    """Accepts events already redacted on the phone - payments made (spends) and money received (income).
+    Idempotent on event id. Extra fields are rejected."""
     user_quota(user.id, "upi_ingest", per_min=30)
     rules = user_rules(db, user.id)
-    learner = None  # built only if there is something new to categorise
+    learners: dict[str, pc.Learner] = {}  # built only if there is something new to categorise
     out = []
+    n_in = 0
     for ev in body.events:
         existing = db.get(Transaction, ev.id)
         if existing:
@@ -27,18 +29,25 @@ def ingest(body: UpiBatch, user: User = Depends(current_user), db: Session = Dep
                 out.append(existing)
             continue
         merchant = sanitize_merchant(ev.merchant)
-        if learner is None:
-            learner = pc.build(db, user)
-        # your past choice for this receiver -> your learned model -> built-in rules -> Miscellaneous
-        cat, cat_source = pc.categorize_for(learner, merchant)
-        # Captures the phone was unsure about (sender seen for the first time, unclear wording, possible duplicate
-        # of a payment-app notification) wait as "pending" until the user confirms; everything else counts at once.
-        t = Transaction(id=ev.id, user_id=user.id, kind="expense", amount=round(ev.amount, 2), category=cat,
+        kind = "income" if ev.direction == "credit" else "expense"
+        if kind not in learners:
+            learners[kind] = pc.build(db, user, kind)
+        if kind == "income":
+            # your past choice for this payer -> refund/salary/interest/cashback -> Income
+            cat, cat_source = pc.categorize_income(learners[kind], merchant, ev.hint)
+            n_in += 1
+        else:
+            # your past choice for this receiver -> your learned model -> built-in rules -> Miscellaneous
+            cat, cat_source = pc.categorize_for(learners[kind], merchant)
+        # Captures the phone was unsure about (sender seen for the first time, unclear wording, possible duplicate,
+        # possible transfer between your own accounts) wait as "pending" until the user confirms; the rest count at once.
+        t = Transaction(id=ev.id, user_id=user.id, kind=kind, amount=round(ev.amount, 2), category=cat,
                         payment_method="upi", priority=resolve_priority(cat, rules), description=merchant,
                         date=ev.timestamp.date(), source="upi", updated_at=utcnow(),
                         status="pending" if ev.review else "confirmed", review_reason=ev.review, category_source=cat_source)
         db.add(t)
         out.append(t)
     db.commit()
-    audit(db, user.id, "upi_ingest", f"{len(out)} events, {sum(1 for e in body.events if e.review)} to review")
+    audit(db, user.id, "upi_ingest",
+          f"{len(out)} events ({n_in} money in), {sum(1 for e in body.events if e.review)} to review")
     return out

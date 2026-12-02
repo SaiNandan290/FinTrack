@@ -42,10 +42,13 @@ def _owned(db: Session, user: User, tx_id: str) -> Transaction:
 _AUTO_WORDS = {"", "auto", "uncategorized", "uncategorised", "unknown", "none", "other", "others"}
 
 
-def _resolve_category(db: Session, user: User, raw: str, description: str | None, *, allow_auto: bool) -> tuple[str, str]:
+def _resolve_category(db: Session, user: User, raw: str, description: str | None, *, allow_auto: bool,
+                      kind: str = "expense") -> tuple[str, str]:
     """(category, category_source). The user's category wins. Only a brand-new spend with no real category is
     categorised automatically: first from the user's own past choices, then the built-in rules."""
     if allow_auto and (raw or "").strip().lower() in _AUTO_WORDS:
+        if kind == "income":
+            return pc.categorize_income(pc.build(db, user, "income"), description)
         return pc.categorize_for(pc.build(db, user), description)
     return normalize_category(raw), "user"
 
@@ -61,7 +64,7 @@ def upsert(body: TxIn, response: Response, user: User = Depends(current_user), d
     existing = db.get(Transaction, tx_id)
     if existing and existing.user_id != user.id:
         raise HTTPException(409, "id already in use")
-    category, cat_source = _resolve_category(db, user, body.category, body.description, allow_auto=existing is None)
+    category, cat_source = _resolve_category(db, user, body.category, body.description, allow_auto=existing is None, kind=body.kind)
     rules = user_rules(db, user.id)
     t = existing or Transaction(id=tx_id, user_id=user.id, source="manual")
     t.kind, t.amount, t.category, t.category_source = body.kind, round(body.amount, 2), category, cat_source

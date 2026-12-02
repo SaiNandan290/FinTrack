@@ -56,6 +56,12 @@ export async function enableSms(): Promise<SmsState> {
   return r.granted ? Native.setSmsEnabled({ enabled: true }) : r;
 }
 export const disableSms = (): Promise<SmsState> => Native.setSmsEnabled({ enabled: false });
+/** Log money received as income (on by default; uses the same SMS / notification access - no extra permission). */
+export async function creditsEnabled(): Promise<boolean> {
+  if (!isNative) return false;
+  try { return (await Native.getCredits()).enabled; } catch { return true; }
+}
+export const setCreditsEnabled = async (enabled: boolean): Promise<boolean> => (await Native.setCreditsEnabled({ enabled })).enabled;
 export const clearUpiLog = () => (isNative ? Native.clearLog().catch(() => {}) : Promise.resolve());
 
 /** Upload redacted events captured natively; clear them from the device queue only after the server accepted them. */

@@ -87,7 +87,8 @@ def commit(file: UploadFile = File(...), payload: str = Form(..., max_length=500
     except imp.ImportError_ as e:
         raise HTTPException(422, str(e))
     rules = user_rules(db, user.id)
-    learner = pc.build(db, user) if any(not r["category"] for r in recs) else None
+    uncategorised = {r["kind"] for r in recs if not r["category"]}
+    learners = {k: pc.build(db, user, k) for k in uncategorised}
     existing = set()
     if recs:
         lo, hi = min(r["date"] for r in recs), max(r["date"] for r in recs)
@@ -99,7 +100,10 @@ def commit(file: UploadFile = File(...), payload: str = Form(..., max_length=500
         if r["category"]:
             cat, cat_source = normalize_category(r["category"]), "import"  # the user's own label from their file
         else:
-            cat, cat_source = pc.categorize_for(learner, r["description"])
+            if r["kind"] == "income":
+                cat, cat_source = pc.categorize_income(learners.get("income"), r["description"])
+            else:
+                cat, cat_source = pc.categorize_for(learners.get("expense"), r["description"])
         key = (r["date"], r["amount"], r["kind"], cat.lower(), (r["description"] or "").lower())
         if key in existing:
             dupes += 1

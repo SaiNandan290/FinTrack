@@ -192,10 +192,10 @@ function DeviceCard() {
         <Btn variant="soft" className="!py-1.5" disabled={!sample.trim()} onClick={async () => setRes(await testSms(sample, sender))}>Check</Btn>
         {res && (
           <div className="text-xs space-y-1.5">
-            {res.result === "ok"
-              ? <p className="text-low">Would be captured: amount ₹{res.amount}{res.receiver ? `, receiver ${res.receiver}` : ", receiver not found"}{res.rrnFound ? ", RRN found (used only for de-duplication, not stored)" : ", no RRN found"}.</p>
+            {res.result === "ok" || res.result === "ok_in"
+              ? <p className="text-low">Would be captured as {res.direction === "credit" ? <b>money in (income{res.hint ? `, ${res.hint}` : ""})</b> : <b>money out (spend)</b>}: amount ₹{res.amount}{res.receiver ? `, ${res.direction === "credit" ? "payer" : "receiver"} ${res.receiver}` : `, ${res.direction === "credit" ? "payer" : "receiver"} not found`}{res.rrnFound ? ", RRN found (used only for de-duplication, not stored)" : ", no RRN found"}.</p>
               : <p className="text-high">Would be ignored: {RESULT_LABEL[res.result] ?? res.result}</p>}
-            {res.result === "ok" && res.sender && <p className={res.sender === "known" && !res.review ? "text-low" : "text-high"}>{
+            {(res.result === "ok" || res.result === "ok_in") && res.sender && <p className={res.sender === "known" && !res.review ? "text-low" : "text-high"}>{
               res.sender === "known" ? (res.review ? "Sender: known bank, but the wording is unclear - it would wait for confirmation." : "Sender: known bank (or trusted) - recorded automatically.")
               : res.sender === "new" ? "Sender: not on the built-in list, but looks like a bank alert - first payment waits for confirmation."
               : res.sender === "not_bank" ? "Sender: not a known bank and no masked account number - ignored unless trusted."

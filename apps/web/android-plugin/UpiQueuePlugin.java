@@ -128,17 +128,19 @@ public class UpiQueuePlugin extends Plugin {
         String text = call.getString("text", "");
         if (text != null && text.length() > 2000) text = text.substring(0, 2000);
         String sender = call.getString("sender", "");
-        JSObject o = new JSObject().put("result", BankSmsParser.explain(text)).put("masked", BankSmsParser.maskForSharing(text));
+        JSObject o = new JSObject().put("result", BankSmsParser.explainAny(text)).put("masked", BankSmsParser.maskForSharing(text));
         if (sender != null && !sender.trim().isEmpty()) {
             boolean business = BankSmsParser.isBankSender(sender) && !BankSmsParser.isPromotional(sender);
             boolean known = business && (BankSmsParser.isKnownBank(sender) || UpiStore.trustedSenders(getContext()).contains(BankSmsParser.senderCode(sender)));
-            o.put("sender", !business ? "ignored" : known ? "known" : BankSmsParser.looksLikeBankDebit(text) ? "new" : "not_bank");
+            o.put("sender", !business ? "ignored" : known ? "known" : BankSmsParser.looksLikeBankAlert(text) ? "new" : "not_bank");
         }
-        String reason = BankSmsParser.reviewReason(text);
+        BankSmsParser.Parsed p = BankSmsParser.parseAny(text);
+        String reason = p != null && p.credit ? (BankSmsParser.hasMaskedAccount(text) ? null : "unclear_wording") : BankSmsParser.reviewReason(text);
         if (reason != null) o.put("review", reason);
-        BankSmsParser.Parsed p = BankSmsParser.parse(text);
         if (p != null) {
             o.put("amount", p.amount);
+            o.put("direction", p.credit ? "credit" : "debit");
+            if (p.hint != null) o.put("hint", p.hint);
             if (p.receiver != null) o.put("receiver", p.receiver);
             o.put("rrnFound", p.rrn != null);
         }
@@ -170,6 +172,16 @@ public class UpiQueuePlugin extends Plugin {
         if (on && getPermissionState("sms") != PermissionState.GRANTED) { call.reject("SMS permission not granted"); return; }
         UpiStore.setSmsEnabled(getContext(), on);
         call.resolve(smsStatus());
+    }
+
+    /** Log money received as income (on by default). Needs no extra permission: it uses the same SMS / notification access. */
+    @PluginMethod
+    public void getCredits(PluginCall call) { call.resolve(new JSObject().put("enabled", UpiStore.creditsEnabled(getContext()))); }
+
+    @PluginMethod
+    public void setCreditsEnabled(PluginCall call) {
+        UpiStore.setCreditsEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
+        call.resolve(new JSObject().put("enabled", UpiStore.creditsEnabled(getContext())));
     }
 
     @PluginMethod

@@ -4,10 +4,10 @@
 
 **What is stored on the server**
 * Your e-mail address and a hash of your password (the password itself is never stored).
-* Transactions you add, import or capture: amount, date, category, payment method, priority, and an optional note (notes are encrypted at rest). Captured UPI payments keep only amount, time and the payee name; account numbers, UPI IDs, phone numbers, reference numbers and balances are removed on your phone before upload.
+* Transactions you add, import or capture: amount, date, category, payment method, priority, and an optional note (notes are encrypted at rest). Captured UPI payments and money received keep only amount, direction (in/out), time and the name of the other party (payee or payer); account numbers, UPI IDs, phone numbers, reference numbers and balances are removed on your phone before upload.
 * Income, savings goals, budgets, category priorities, chat questions and answers (encrypted), and a security log of sign-ins and data changes. Request logs are deleted after 30 days.
 
-**On your phone** (Android app, only if you turn the features on): payment-app notifications and bank SMS are read on the phone to find payments; their text is never stored or sent. Captured payments wait in app-private storage, linked to your account, until they are uploaded. The app's data is excluded from Android backups.
+**On your phone** (Android app, only if you turn the features on): payment-app notifications and bank SMS are read on the phone to find payments you make and money you receive (money received can be switched off separately); their text is never stored or sent. Captured payments wait in app-private storage, linked to your account, until they are uploaded. The app's data is excluded from Android backups.
 
 **Learning your categories.** When you pick or change a category, FinTrack uses that choice to categorise later payments to the same receiver (and similar ones). This happens only on the FinTrack server from your own data; nothing is sent to anyone and no separate copy is kept. You can turn it off in Settings.
 

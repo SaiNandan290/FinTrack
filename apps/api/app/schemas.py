@@ -3,7 +3,7 @@ import datetime as dt
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 Priority = Literal["critical", "high", "medium", "low"]
 Kind = Literal["expense", "income"]
@@ -177,7 +177,8 @@ class ImportCommit(Strict):
 
 
 # ---- UPI (already redacted on-device; extra fields are rejected on purpose)
-ReviewReason = Literal["new_sender", "unclear_wording", "possible_duplicate"]
+ReviewReason = Literal["new_sender", "unclear_wording", "possible_duplicate", "possible_self_transfer"]
+CreditHint = Literal["refund", "cashback", "salary", "interest"]
 
 
 class UpiEvent(Strict):
@@ -188,6 +189,15 @@ class UpiEvent(Strict):
     mode: Literal["UPI"] = "UPI"
     channel: Literal["notification", "sms"] | None = None
     review: ReviewReason | None = None  # set by the phone when a capture should be checked before it counts
+    # "credit" = money received (stored as income). Older app versions send no direction: those are spends.
+    direction: Literal["debit", "credit"] = "debit"
+    hint: CreditHint | None = None  # credits only: what kind of money in the bank message described
+
+    @model_validator(mode="after")
+    def _hint_only_for_credits(self):
+        if self.hint is not None and self.direction != "credit":
+            raise ValueError("hint is only allowed for money received")
+        return self
 
     @field_validator("timestamp")
     @classmethod

@@ -18,7 +18,8 @@ import org.json.JSONObject;
 
 /**
  * Reads payment notifications from an allow-list of UPI / banking apps only (never SMS or other apps),
- * parses them on-device, and stores {id, amount, timestamp, merchant, mode}. Raw text is never persisted or logged.
+ * parses them on-device - payments made and money received - and stores {id, amount, timestamp, merchant, mode,
+ * direction}. Payment requests are never treated as money received. Raw text is never persisted or logged.
  */
 public class UpiListenerService extends NotificationListenerService {
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
@@ -68,15 +69,16 @@ public class UpiListenerService extends NotificationListenerService {
             if (UpiParser.mentionsAmount(t, b)) UpiStore.addLog(getApplicationContext(), pkg, "unlisted_app");
             return;
         }
-        UpiParser.Parsed p = UpiParser.parse(t, b);
-        if (p == null) { UpiStore.addLog(getApplicationContext(), pkg, UpiParser.explain(t, b)); return; }
+        UpiParser.Parsed p = UpiParser.parseAny(t, b);
+        if (p == null) { UpiStore.addLog(getApplicationContext(), pkg, UpiParser.explainAny(t, b)); return; }
+        if (p.credit && !UpiStore.creditsEnabled(getApplicationContext())) { UpiStore.addLog(getApplicationContext(), pkg, "credit_off"); return; }
         try {
             // deterministic id => the same notification (e.g. re-posted/updated) never creates a second transaction
-            String seed = pkg + "|" + sbn.getPostTime() + "|" + p.amount;
+            String seed = pkg + "|" + sbn.getPostTime() + "|" + p.amount + (p.credit ? "|in" : "");
             String id = UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
             if (!UpiStore.markSeen(getApplicationContext(), id)) return; // re-posted / updated notification
-            // same payment already captured from the bank SMS? (5-minute window, same amount)
-            String dup = UpiStore.checkDuplicate(getApplicationContext(), "notification", p.amount, sbn.getPostTime(), p.merchant);
+            // same payment already captured from the bank SMS? (5-minute window, same amount, same direction)
+            String dup = UpiStore.checkDuplicate(getApplicationContext(), "notification", p.credit, p.amount, sbn.getPostTime(), p.merchant);
             if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.addLog(getApplicationContext(), pkg, "duplicate"); return; }
             JSONObject ev = new JSONObject()
                 .put("id", id)
@@ -85,9 +87,11 @@ public class UpiListenerService extends NotificationListenerService {
                 .put("merchant", p.merchant == null ? JSONObject.NULL : p.merchant)
                 .put("mode", "UPI")
                 .put("channel", "notification");
+            if (p.credit) { ev.put("direction", "credit"); if (p.hint != null) ev.put("hint", p.hint); }
             if (dup != null) ev.put("review", dup);
             UpiStore.add(getApplicationContext(), ev);
-            UpiStore.addLog(getApplicationContext(), pkg, dup == null ? "captured" : "captured_review_" + dup);
+            String base = p.credit ? "captured_in" : "captured";
+            UpiStore.addLog(getApplicationContext(), pkg, dup == null ? base : base + "_review_" + dup);
         } catch (JSONException ignored) { }
     }
 }

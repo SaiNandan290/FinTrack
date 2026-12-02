@@ -10,7 +10,7 @@ Web (PWA) + Android app sharing one React codebase and one FastAPI backend.
 | Auto priority + user override (per spend or per category) | `services/priority.py` |
 | Priority-aware optimiser (LP) + plain-language explanation | `services/optimizer.py`, `/plan/optimize` |
 | Monthly cycle, recurring critical payments pre-filled for confirmation, email | `services/rollover.py`, `scheduler.py` |
-| Android UPI capture (notifications + optional bank-SMS capture) with on-device redaction | `apps/web/android-plugin/*`, `routers/upi.py` |
+| Android UPI capture of money out (spends) and money in (income) from notifications + optional bank-SMS capture, with on-device redaction | `apps/web/android-plugin/*`, `routers/upi.py` |
 | Cross-device sync | `/transactions/sync`, 60 s polling + focus refetch, offline queue in `lib/api.ts` |
 | Visuals: priority ring, donut, treemap, Sankey, calendar heatmap, trend + forecast | `components/charts.tsx`, `pages/Visualize.tsx` |
 | Finance chatbot with tool-calling and source citations | `services/chat.py`, `chat_tools.py`, `pages/Chat.tsx` |
@@ -55,5 +55,5 @@ On the phone: Settings → UPI auto-capture → turn on notification access for 
 * Free API tiers sleep when idle; the first request after a pause is slow and the 1st-of-month job may not fire. The app also runs the rollover on first visit of each month, so nothing is missed.
 
 ## Verified vs not verified
-Verified in the build environment: 42 backend tests pass (including regression tests for every security fix) on the upgraded dependencies, with `pip-audit` and `npm audit` clean; the web app type-checks and builds, and every page renders in Chromium under the production Content-Security-Policy; the notification + bank-SMS parser harness passes; the Android plugin compiles against stand-in Android/Capacitor classes; the server-identity test passes against real API processes (an impostor never receives the session); an existing database from the previous version upgrades in place with old notes readable.
+Verified in the build environment: 64 backend tests pass (including regression tests for every security fix) on the upgraded dependencies, with `pip-audit` and `npm audit` clean; the web app type-checks and builds, and every page renders in Chromium under the production Content-Security-Policy; the notification + bank-SMS parser harness passes; the Android plugin compiles against stand-in Android/Capacitor classes; the server-identity test passes against real API processes (an impostor never receives the session); an existing database from the previous version upgrades in place with old notes readable.
 **Not verified:** the Android build and the signed-release script on a device (no Android SDK available), bank SMS formats beyond the illustrative ones, the UI in a real browser (no screenshots taken), live Gemini/Groq calls (no keys; model names and free-tier limits change, so check `GEMINI_MODEL` / `GROQ_MODEL`), cloud deployment, SMTP delivery, and anything on the real Kaggle dataset. See `docs/EVALUATION.md`.

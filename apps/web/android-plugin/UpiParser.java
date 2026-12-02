@@ -6,14 +6,18 @@ import java.util.regex.Pattern;
 
 /**
  * Pure-Java (no Android imports) parser so it can be unit-tested on a laptop.
- * Input: notification title + text. Output: ONLY amount and a scrubbed merchant name - or null when the
- * notification is not an outgoing UPI/bank debit. Nothing else from the notification is ever kept.
+ * Input: notification title + text. Output: ONLY amount, direction (money out / money in), a scrubbed name of the
+ * other party and an optional credit type - or null when the notification is neither a payment you made nor money you
+ * received. Payment REQUESTS ("Rahul requested ₹500") are never treated as money received. Nothing else is kept.
  */
 public final class UpiParser {
     public static final class Parsed {
         public final double amount;
-        public final String merchant; // may be null
-        Parsed(double amount, String merchant) { this.amount = amount; this.merchant = merchant; }
+        public final String merchant; // the other party: who you paid, or who paid you; may be null
+        public final boolean credit;  // true = money received
+        public final String hint;     // credits only: refund | salary | interest | cashback | null
+        Parsed(double amount, String merchant) { this(amount, merchant, false, null); }
+        Parsed(double amount, String merchant, boolean credit, String hint) { this.amount = amount; this.merchant = merchant; this.credit = credit; this.hint = hint; }
     }
 
     private static final Pattern AMOUNT = Pattern.compile("(?:₹|rs\\.?|inr)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
@@ -28,6 +32,20 @@ public final class UpiParser {
     private static final Pattern VPA = Pattern.compile("[\\w.\\-]+@[\\w\\-]+");
     private static final Pattern DIGIT_RUN = Pattern.compile("\\d{4,}");
     private static final Pattern MASK = Pattern.compile("[xX*]{2,}\\s?\\d*");
+
+    // ---- money received. Explicit wording only; "received by <merchant>" (your payment arrived) is NOT money in.
+    private static final Pattern CREDIT = Pattern.compile("\\b(?:you(?:'ve|\\s+have)?\\s+received|received\\s+(?:a\\s+)?(?:payment\\s+of\\s+)?(?:₹|rs\\.?|inr)"
+        + "|money\\s+received|(?:payment\\s+)?received\\s+from|sent\\s+you|credited\\s+(?:to|in|into)\\s+your|added\\s+to\\s+your\\s+(?:bank|account|a/c)"
+        + "|refund(?:ed)?\\s+(?:of|to|for)|refund\\s+(?:₹|rs|inr)|cash\\s?back\\s+(?:of\\s+)?(?:₹|rs|inr))", Pattern.CASE_INSENSITIVE);
+    /** Wording of a payment YOU made. If present, the notification is never read as money received. */
+    private static final Pattern OUT = Pattern.compile("\\b(?:you\\s+(?:have\\s+)?paid|paid\\s+(?:to|₹|rs|inr)|debited|spent|purchase|sent\\s+(?:₹|rs|inr|to)|payment\\s+(?:successful|done|completed)\\s+to)",
+        Pattern.CASE_INSENSITIVE);
+    /** Requests, failed/pending payments, reminders, offers and wallet/reward points are never income. */
+    private static final Pattern CREDIT_REJECT = Pattern.compile("\\b(?:request(?:ed|s)?|collect|failed|declined|pending|otp|expires?|reminder|due|approve|pay\\s+now|to\\s+pay"
+        + "|will\\s+be|wallet|coins?|points|voucher|scratch|rewards?|gift\\s*card|offer|win|won|lottery|lucky)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FROM = Pattern.compile("\\bfrom\\s+(?!(?:your|you|a/c|account|bank|upi|vpa)\\b)([A-Za-z0-9&'.\\- ]{2,50}?)"
+        + "(?=\\s+(?:credited|received|added|in|into|to|has)\\b|" + END.substring(3), Pattern.CASE_INSENSITIVE);
+    private static final Pattern SENT_YOU = Pattern.compile("([A-Za-z][A-Za-z0-9&'.\\- ]{1,48}?)\\s+(?:has\\s+)?sent\\s+you", Pattern.CASE_INSENSITIVE);
 
     private UpiParser() {}
 
@@ -51,6 +69,44 @@ public final class UpiParser {
             if (nb.find()) merchant = scrub(dropLeadingFiller(nb.group(1)));
         }
         return new Parsed(amount, merchant);
+    }
+
+    /** Money you received, or null. */
+    public static Parsed parseCredit(String title, String text) {
+        String all = ((title == null ? "" : title) + " " + (text == null ? "" : text)).trim();
+        if (!isCredit(all)) return null;
+        Matcher am = AMOUNT.matcher(all);
+        if (!am.find()) return null;
+        double amount;
+        try { amount = Double.parseDouble(am.group(1).replace(",", "")); } catch (NumberFormatException e) { return null; }
+        if (!(amount > 0) || amount > 100_000_000d) return null;
+        String payer = null;
+        Matcher fm = FROM.matcher(all);
+        while (fm.find()) { String c = scrub(fm.group(1)); if (c != null) { payer = c; break; } }
+        if (payer == null) {
+            Matcher sm = SENT_YOU.matcher(all);
+            if (sm.find()) payer = scrub(dropLeadingFiller(sm.group(1).replaceAll("(?i)^(money received|payment received|received)\\s*", "")));
+        }
+        return new Parsed(amount, payer, true, BankSmsParser.creditHint(all));
+    }
+
+    /** Payment made (debit) or money received (credit); null for anything else. */
+    public static Parsed parseAny(String title, String text) {
+        // explicit money-in wording with no "you paid"-style wording is a credit even if it contains "sent" ("Rahul sent you ₹500")
+        String all = ((title == null ? "" : title) + " " + (text == null ? "" : text)).trim();
+        return isCredit(all) ? parseCredit(title, text) : parse(title, text);
+    }
+
+    private static boolean isCredit(String all) {
+        return !all.isEmpty() && CREDIT.matcher(all).find() && !OUT.matcher(all).find() && !CREDIT_REJECT.matcher(all).find();
+    }
+
+    /** "ok" (paid), "ok_in" (received) or why the notification was ignored. */
+    public static String explainAny(String title, String text) {
+        Parsed p = parseAny(title, text);
+        if (p != null) return p.credit ? "ok_in" : "ok";
+        String d = explain(title, text);
+        return "ok".equals(d) ? "not_debit" : d;
     }
 
     /** Why a notification was (not) captured. Returns only a short code - never any of the text. */

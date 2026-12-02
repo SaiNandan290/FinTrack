@@ -68,6 +68,7 @@ class T {
     for (String g : good) if (!BankSmsParser.isBankSender(g)) { fail++; System.out.println("FAIL sender should pass: " + g); }
     for (String b : bad) if (BankSmsParser.isBankSender(b)) { fail++; System.out.println("FAIL sender should be rejected: " + b); }
     securityTests();
+    creditTests();
   }
 
   static void t(String name, boolean cond) { if (!cond) { fail++; System.out.println("FAIL " + name); } }
@@ -101,5 +102,73 @@ class T {
     // the same payment from notification + SMS
     t("names agree", BankSmsParser.namesAgree("Zepto", "ZEPTO MARKETPLACE PVT LTD") && BankSmsParser.namesAgree(null, "X") && BankSmsParser.namesAgree("Rahul Kumar", "RAHUL K"));
     t("names differ", !BankSmsParser.namesAgree("Swiggy", "Rahul Kumar"));
+  }
+
+  static void cr(String name, String body, Double amt, String payer, String hint) {
+    BankSmsParser.Parsed p = BankSmsParser.parseAny(body);
+    boolean ok = amt == null ? (p == null || !p.credit)
+      : p != null && p.credit && Math.abs(p.amount - amt) < 1e-9 && java.util.Objects.equals(p.receiver, payer) && java.util.Objects.equals(p.hint, hint);
+    if (!ok) { fail++; System.out.println("FAIL credit " + name + " -> " + (p == null ? "null" : (p.credit ? "IN " : "OUT ") + p.amount + " / " + p.receiver + " / " + p.hint)); }
+  }
+  static void ncr(String name, String title, String text, Double amt, String payer) {
+    UpiParser.Parsed p = UpiParser.parseAny(title, text);
+    boolean ok = amt == null ? (p == null || !p.credit)
+      : p != null && p.credit && Math.abs(p.amount - amt) < 1e-9 && java.util.Objects.equals(p.merchant, payer);
+    if (!ok) { fail++; System.out.println("FAIL notif credit " + name + " -> " + (p == null ? "null" : (p.credit ? "IN " : "OUT ") + p.amount + " / " + p.merchant)); }
+  }
+  static void creditTests() {
+    // ---- SMS: money in (layouts modelled on common Indian bank formats)
+    cr("hdfc-money-received", "Money Received - INR 500.00 in your HDFC Bank A/c xx1234 on 12-10-24 by A/c linked to VPA rahul@okaxis (UPI Ref No 428112345690).", 500.0, null, null);
+    cr("hdfc-credit-alert", "Credit Alert! Rs.750.00 credited to HDFC Bank A/c XX1234 on 12-10-24 from VPA priya@oksbi (UPI 428112345691)", 750.0, null, null);
+    cr("sbi", "Dear SBI User, your A/c X1234-credited by Rs.500 on 12Oct24 transfer from Rahul Kumar Ref No 428112345692 -SBI", 500.0, "Rahul Kumar", null);
+    cr("icici", "Dear Customer, Acct XX123 is credited with Rs 1,200.00 on 12-Oct-24 from PRIYA SHARMA. UPI:428112345693-ICICI Bank.", 1200.0, "Priya Sharma", null);
+    cr("axis", "INR 300.00 credited to A/c no. XX1234 on 12-10-24 at 14:22:11 IST. Info- UPI/P2A/428112345694/RAHUL K/HDFC - Axis Bank", 300.0, "Rahul K", null);
+    cr("kotak", "Received Rs.250.00 in your Kotak Bank a/c X1234 from rahul@okaxis on 12-10-24.UPI Ref:428112345695", 250.0, null, null);
+    cr("vpa-name", "Rs.90.00 credited to your A/c XX1234 from VPA rahul@okhdfc (Rahul Kumar) UPI Ref 428112345696", 90.0, "Rahul Kumar", null);
+    cr("salary", "INR 45,000.00 credited to A/c XX1234 on 01-11-24 by NEFT from ACME TECHNOLOGIES PVT LTD - SALARY NOV. Avl Bal INR 52,000.00", 45000.0, "Acme Technologies Pvt Ltd", "salary");
+    cr("refund", "Refund of Rs 349.00 credited to your A/c XX1234 from SWIGGY. Ref 428112345697", 349.0, "Swiggy", "refund");
+    cr("reversal", "Rs 500 reversed to your A/c XX1234 for failed UPI txn Ref 428112345698", null, null, null); // "failed" -> not counted
+    cr("interest", "Interest of Rs 182.00 credited to your A/c XX1234 for the quarter. Avl Bal Rs 20,182.00", 182.0, null, "interest");
+    cr("balance-not-amount", "Rs.5,000 transferred to your A/c XX1234 from RAHUL. Avl Bal Rs 20,000", 5000.0, "Rahul", null);
+    cr("deposited", "INR 900 deposited in your A/c XX1234 by NEFT", 900.0, null, null);
+    cr("received-in", "You have received Rs 500 from Rahul Kumar in A/c XX1234", 500.0, "Rahul Kumar", null);
+    // ---- SMS: must NOT become income
+    cr("debit-with-payee-credited", "ICICI Bank Acct XX123 debited for Rs 120.00 on 12-Oct-24; CHAI POINT credited. UPI:428112345680.", null, null, null);
+    cr("debit-and-credited-to-vpa", "INR 75.00 debited from A/c XX1234 on 12-OCT-24 and credited to rahul@ybl (RAHUL K) UPI Ref 428112345680.", null, null, null);
+    cr("own-transfer-one-sms", "Rs 2,000 debited from A/c XX1234 and credited to your A/c XX5678. Ref 428112345699", null, null, null);
+    cr("card-bill-paid", "Payment of Rs 5,000 received towards your Credit Card XX4321. Thank you", null, null, null);
+    cr("card-refund", "Refund of Rs 499 credited to your HDFC Bank Credit Card XX4321", null, null, null);
+    cr("loan-offer", "Congratulations! A pre-approved loan of Rs 2,00,000 can be credited to your A/c XX1234 instantly. Apply now", null, null, null);
+    cr("will-be-credited", "Rs 500 will be credited to your A/c XX1234 within 24 hrs", null, null, null);
+    cr("otp", "OTP 482913 to receive Rs 500 in your A/c XX1234. Do not share", null, null, null);
+    cr("collect-request", "Rahul has requested Rs 500 from your A/c XX1234 via UPI collect request", null, null, null);
+    // debit results are unchanged by the credit rules
+    BankSmsParser.Parsed d = BankSmsParser.parseAny("Rs.500.00 debited from A/c XX1234 to Rahul Kumar. UPI Ref 428112345682. Avl Bal Rs 12,345.67");
+    t("debit still debit", d != null && !d.credit && d.amount == 500.0 && "Rahul Kumar".equals(d.receiver));
+    chk("explainAny debit", BankSmsParser.explainAny("Rs.500.00 debited from A/c XX1234 to Rahul Kumar"), "ok");
+    chk("explainAny credit", BankSmsParser.explainAny("Rs 500.00 credited to your A/c XX1234 by Rahul Kumar"), "ok_in");
+    chk("explainAny card", BankSmsParser.explainAny("Refund of Rs 499 credited to your HDFC Bank Credit Card XX4321"), "card_credit");
+    chk("explainAny offer", BankSmsParser.explainAny("A pre-approved loan of Rs 2,00,000 can be credited to your A/c XX1234"), "not_debit");
+    t("credit is bank-like", BankSmsParser.looksLikeBankAlert("Rs 500.00 credited to your A/c XX1234 by Rahul Kumar"));
+    t("wallet credit not bank-like", !BankSmsParser.looksLikeBankAlert("Rs 50 cashback credited to your wallet"));
+    String mk = BankSmsParser.maskForSharing("Dear Customer, Acct XX123 is credited with Rs 1,200.00 on 12-Oct-24 from PRIYA SHARMA. UPI:428112345693");
+    t("mask payer " + mk, !mk.toUpperCase().contains("PRIYA") && mk.contains("1,200.00") && !mk.contains("428112345693"));
+    // ---- notifications: money in
+    ncr("gpay-received", "Money received", "You received ₹500 from Rahul Kumar", 500.0, "Rahul Kumar");
+    ncr("phonepe-received", "Received ₹1,250 from Priya S", "Credited to your bank account", 1250.0, "Priya S");
+    ncr("sent-you", "Rahul Kumar", "sent you ₹200", 200.0, "Rahul Kumar");
+    ncr("refund", "Refund", "₹200 refunded to your account", 200.0, null);
+    // ---- notifications: must NOT become income
+    ncr("request", "Payment request", "Rahul requested ₹500 from you", null, null);
+    ncr("collect", "Collect request", "Pay ₹500 to Rahul - collect request expires in 10 min", null, null);
+    ncr("failed", "Payment failed", "₹500 from Rahul could not be received - failed", null, null);
+    ncr("merchant-received", "Payment successful", "You paid ₹349 to Swiggy. Payment received by Swiggy", null, null);
+    ncr("wallet-cashback", "Cashback", "Cashback of ₹10 credited to your Paytm wallet", null, null);
+    ncr("reward", "You won!", "You received a scratch card worth ₹50", null, null);
+    UpiParser.Parsed pd = UpiParser.parseAny("Payment successful", "You paid ₹349.00 to Swiggy on 12 Oct");
+    t("notification debit unchanged", pd != null && !pd.credit && pd.amount == 349.0 && "Swiggy".equals(pd.merchant));
+    chk("notif explainAny in", UpiParser.explainAny("Money received", "You received ₹500 from Rahul"), "ok_in");
+    chk("notif explainAny out", UpiParser.explainAny("Paid", "You paid ₹500 to Rahul"), "ok");
+    chk("notif explainAny request", UpiParser.explainAny("Request", "Rahul requested ₹500"), "not_debit");
   }
 }

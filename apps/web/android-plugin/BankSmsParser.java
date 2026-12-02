@@ -5,16 +5,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java parser for Indian bank debit SMS (no Android imports, unit-testable on a laptop).
- * Output is deliberately minimal: amount, a scrubbed receiver name, and the RRN (used ONLY to derive a de-duplication id
- * and never stored or sent). Account digits and the remaining balance are never extracted.
+ * Pure-Java parser for Indian bank alert SMS - money out (debits) and money in (credits) - with no Android imports, so it
+ * is unit-testable on a laptop. Output is deliberately minimal: amount, direction, a scrubbed name of the other party
+ * (receiver or payer), an optional credit type (refund / salary / interest / cashback) and the RRN (used ONLY to derive
+ * a de-duplication id and never stored or sent). Account digits and the remaining balance are never extracted.
  */
 public final class BankSmsParser {
     public static final class Parsed {
         public final double amount;
-        public final String receiver; // may be null
+        public final String receiver; // the other party: who was paid (debit) or who paid you (credit); may be null
         public final String rrn;      // may be null
-        Parsed(double amount, String receiver, String rrn) { this.amount = amount; this.receiver = receiver; this.rrn = rrn; }
+        public final boolean credit;  // true = money came IN to your account
+        public final String hint;     // credits only: "refund" | "salary" | "interest" | "cashback" | null
+        Parsed(double amount, String receiver, String rrn) { this(amount, receiver, rrn, false, null); }
+        Parsed(double amount, String receiver, String rrn, boolean credit, String hint) {
+            this.amount = amount; this.receiver = receiver; this.rrn = rrn; this.credit = credit; this.hint = hint;
+        }
     }
 
     /** Transactional sender IDs look like "VM-HDFCBK", "AX-ICICIB-S" or "HDFCBK": upper-case letters/digits, at least one letter. */
@@ -26,6 +32,28 @@ public final class BankSmsParser {
     private static final Pattern STRONG_DEBIT = Pattern.compile("\\b(debited|debit|spent|withdrawn|paid|sent|purchase)\\b", Pattern.CASE_INSENSITIVE);
     /** A masked account or card number ("A/c XX1234", "Acct **123", "Card x1234", "A/c ending 1234") - present in real bank alerts, absent in shop promos. */
     private static final Pattern MASKED_ACCOUNT = Pattern.compile("\\b(?:a/c|ac|acct|account|card)\\.?\\s*(?:no\\.?|number)?\\s*[:.\\-]?\\s*(?:(?:ending|ending with|ending in)\\s*\\d{3,6}|[xX*]+\\s?\\d{2,6})", Pattern.CASE_INSENSITIVE);
+    // ---- money IN. Only wording that says YOUR account received money counts ("credited to your A/c", "A/c XX1234 is
+    // credited", "Received Rs 500 in your a/c"). "<payee> credited" inside a debit alert is about the other person.
+    private static final Pattern CREDIT_YOU = Pattern.compile("\\b(?:"
+        + "credited\\s+(?:to|in|into)\\s+(?:your\\s+)?(?:[A-Za-z]+\\s+){0,3}?(?:a/c|ac|acct|account)\\b"
+        + "|(?:a/c|ac|acct|account)\\.?\\s*(?:no\\.?\\s*)?[xX*]*\\s?\\d{0,6}[\\s\\-]*(?:is\\s+|has\\s+been\\s+|was\\s+|got\\s+)?credited"
+        + "|received\\s+(?:a\\s+)?(?:payment\\s+of\\s+)?(?:rs\\.?|inr|₹)"
+        + "|money\\s+received|credit\\s+alert"
+        + "|(?:credited|deposited|added|received|transferred|refunded|reversed)\\s+(?:to|into|in)\\s+your"
+        + "|credited\\s+with)", Pattern.CASE_INSENSITIVE);
+    /** Words that mean money LEFT your account. If present, the message is handled as a debit, never as a credit. */
+    private static final Pattern MONEY_OUT = Pattern.compile("\\b(?:debited|withdrawn|spent|debit(?!\\s+card))\\b", Pattern.CASE_INSENSITIVE);
+    /** Never income: OTPs, failed/pending/requested payments, offers ("pre-approved loan can be credited") and promises. */
+    private static final Pattern CREDIT_REJECT = Pattern.compile("\\b(?:otp|one[- ]time|failed|declined|unsuccessful|requested|request|collect"
+        + "|pending|(?:will|can|may|could|shall)\\s+(?:be\\s+)?(?:credited|added|refunded|reversed|get)|eligible|pre-?approved|apply|offer|win|won|lottery|kyc)\\b",
+        Pattern.CASE_INSENSITIVE);
+    /** Money "credited" to a credit card is a card bill payment or card refund, not income. */
+    private static final Pattern CARD_CREDIT = Pattern.compile("\\bcredit\\s*card\\b|\\bcard\\s*(?:no\\.?\\s*)?(?:ending\\s*)?[xX*]+\\s?\\d{2,6}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HINT_REFUND = Pattern.compile("\\b(?:refund(?:ed)?|reversal|reversed|chargeback)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HINT_CASHBACK = Pattern.compile("\\bcash\\s?back\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HINT_SALARY = Pattern.compile("\\b(?:salary|sal|payroll|wages?)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HINT_INTEREST = Pattern.compile("\\b(?:interest|int\\.?\\s*(?:pd|paid|cr|credited))\\b", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern AMOUNT_CUR = Pattern.compile("(?:rs\\.?|inr|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern AMOUNT_VERB = Pattern.compile("\\b(?:debited|debit|sent|paid|spent|withdrawn)\\s+(?:by|of|for|with)?\\s*(?:rs\\.?|inr|₹)?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern RRN1 = Pattern.compile("(?:rrn|upi\\s*ref(?:\\s*(?:no|number))?|ref(?:erence)?\\s*(?:no|number)?|refno|utr|upi)\\s*[.:#\\-]*\\s*(\\d{9,14})", Pattern.CASE_INSENSITIVE);
@@ -39,6 +67,12 @@ public final class BankSmsParser {
     private static final Pattern R_CREDITED = Pattern.compile(";\\s*(" + NAME + ")\\s+credited", Pattern.CASE_INSENSITIVE);
     private static final Pattern R_TO = Pattern.compile("\\b(?:to|trf to|transfer(?:red)? to|paid to|sent to)\\s+(?:VPA\\s+)?(" + NAME + ")"
         + "(?=\\s*\\(|\\s+(?:ref\\w*|on|dt|date|upi|rrn|via|from|using|utr|not|if|call|sms)\\b|\\s*[.,;]|\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}|$)", Pattern.CASE_INSENSITIVE);
+
+    /** Who paid you: "from RAHUL KUMAR", "by Priya S", "transfer from ACME LTD" - never "by A/c linked to VPA ..." or "by NEFT". */
+    private static final Pattern R_FROM = Pattern.compile("\\b(?:from|by|transfer from|received from|sent by)\\s+(?:VPA\\s+)?"
+        + "(?!(?:a/c|ac|acct|account|card|upi|vpa|rs|inr|your|you|neft|imps|rtgs|ref|cash|mobile|mob|the|bank)\\b)(" + NAME + ")"
+        + "(?=\\s*\\(|\\s+-\\s+|\\s+(?:ref\\w*|on|dt|date|upi|rrn|via|from|using|utr|not|if|call|sms|in|to|is|has|for|at|info|avl|bal)\\b|\\s*[.,;:]|\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}|$)",
+        Pattern.CASE_INSENSITIVE);
 
     private static final Pattern VPA = Pattern.compile("[\\w.\\-]+@[\\w\\-]+");
     private static final Pattern DIGIT_RUN = Pattern.compile("\\d{4,}");
@@ -78,6 +112,72 @@ public final class BankSmsParser {
     /** null = clear debit; "unclear_wording" = only "transferred to"-style wording, which banks also use for money in. */
     public static String reviewReason(String body) {
         return body != null && STRONG_DEBIT.matcher(body).find() ? null : "unclear_wording";
+    }
+
+    /** Real bank alert structure for an unlisted business sender: masked account/card number + debit or credit wording. */
+    public static boolean looksLikeBankAlert(String body) {
+        return body != null && MASKED_ACCOUNT.matcher(body).find() && (DEBIT.matcher(body).find() || CREDIT_YOU.matcher(body).find());
+    }
+
+    /** A masked account/card number is present (all real credit alerts have one). */
+    public static boolean hasMaskedAccount(String body) {
+        return body != null && MASKED_ACCOUNT.matcher(body).find();
+    }
+
+    /** True when the message says money came INTO your account and nothing says money left it. */
+    static boolean isCreditWording(String all) {
+        return CREDIT_YOU.matcher(all).find() && !MONEY_OUT.matcher(all).find();
+    }
+
+    /** Money in or money out. Credits are recognised first only when the wording is unambiguous; otherwise debit rules apply unchanged. */
+    public static Parsed parseAny(String body) {
+        if (body == null) return null;
+        return isCreditWording(body.trim()) ? parseCredit(body) : parse(body);
+    }
+
+    /** Money in to your account, or null. */
+    public static Parsed parseCredit(String body) {
+        if (!"ok".equals(explainCredit(body))) return null;
+        String all = body.trim();
+        return new Parsed(amountOf(all), payerOf(all), rrnOf(all), true, creditHint(all));
+    }
+
+    /** Short result code for a credit: ok | not_credit | rejected | card_credit | no_amount | empty. Never any text. */
+    public static String explainCredit(String body) {
+        if (body == null || body.trim().isEmpty()) return "empty";
+        String all = body.trim();
+        if (!isCreditWording(all)) return "not_credit";
+        if (CREDIT_REJECT.matcher(all).find()) return "not_debit"; // OTP, failed, request, offer...
+        if (CARD_CREDIT.matcher(all).find()) return "card_credit";
+        double a = amountOf(all);
+        return a > 0 && a <= 100_000_000d ? "ok" : "no_amount";
+    }
+
+    /** Result code for any alert: "ok" (money out), "ok_in" (money in) or why it was ignored. */
+    public static String explainAny(String body) {
+        if (body != null && isCreditWording(body.trim())) {
+            String c = explainCredit(body);
+            return "ok".equals(c) ? "ok_in" : c;
+        }
+        return explain(body);
+    }
+
+    /** refund | cashback | salary | interest | null - only a label for the category; no text leaves the phone. */
+    public static String creditHint(String all) {
+        if (all == null) return null;
+        if (HINT_REFUND.matcher(all).find()) return "refund";
+        if (HINT_CASHBACK.matcher(all).find()) return "cashback";
+        if (HINT_SALARY.matcher(all).find()) return "salary";
+        if (HINT_INTEREST.matcher(all).find()) return "interest";
+        return null;
+    }
+
+    private static String payerOf(String all) {
+        for (Pattern p : new Pattern[] { R_VPA_NAME, R_UPI_P2, R_UPI_DASH, R_FROM }) {
+            Matcher m = p.matcher(all);
+            while (m.find()) { String c = scrub(m.group(1)); if (c != null) return c; }
+        }
+        return null;
     }
 
     public static Parsed parse(String body) {
@@ -147,7 +247,7 @@ public final class BankSmsParser {
         if (body == null) return "";
         String t = BAL.matcher(body).replaceAll("$1 0000");
         t = VPA.matcher(t).replaceAll("VPA");
-        Parsed p = parse(body);
+        Parsed p = parseAny(body);
         if (p != null && p.receiver != null) t = Pattern.compile(Pattern.quote(p.receiver), Pattern.CASE_INSENSITIVE).matcher(t).replaceAll("NAME");
         Matcher nm = NAME_AFTER.matcher(t);
         StringBuffer nb = new StringBuffer();
