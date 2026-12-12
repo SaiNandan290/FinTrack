@@ -34,6 +34,8 @@ eq("empty query opens home", targetUrl(targetById("zepto"), "  "), "https://www.
 eq("zomato home", targetUrl(targetById("zomato"), "meghana"), "https://www.zomato.com/");
 eq("targets exclude source", targetsFor("grocery", "blinkit").map((t) => t.id), ["zepto", "instamart", "bigbasket", "jiomart"]);
 eq("food targets", targetsFor("food", "swiggy").map((t) => t.id), ["zomato", "magicpin"]);
+eq("instamart label", targetById("instamart").name, "Swiggy Instamart");
+eq("swiggy app needs paste", [targetById("instamart").pasteInApp, targetById("swiggy").pasteInApp, !!targetById("blinkit").pasteInApp], [true, true, false]);
 
 // the phone's allow-list (CompareApps.java) must match this list exactly: same apps, packages and hosts
 import { readFileSync } from "node:fs";

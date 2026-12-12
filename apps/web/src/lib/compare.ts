@@ -15,6 +15,8 @@ export interface Target {
   home: string;
   /** Hosts this app's links may use (checked again in the native code before anything is opened). */
   hosts: string[];
+  /** The phone app opens on the right page but ignores the search words in the link, so the user pastes the name. */
+  pasteInApp?: boolean;
 }
 
 const enc = encodeURIComponent;
@@ -26,14 +28,16 @@ export const TARGETS: Target[] = [
     search: (q) => `https://blinkit.com/s/?q=${enc(q)}`, home: "https://blinkit.com/" },
   { id: "zepto", name: "Zepto", kind: "grocery", pkg: "com.zeptoconsumerapp", hosts: ["www.zeptonow.com", "zeptonow.com"],
     search: (q) => `https://www.zeptonow.com/search?query=${enc(q)}`, home: "https://www.zeptonow.com/" },
-  { id: "instamart", name: "Instamart", kind: "grocery", pkg: "in.swiggy.android", hosts: ["www.swiggy.com", "swiggy.com"],
-    search: (q) => `https://www.swiggy.com/instamart/search?query=${enc(q)}`, home: "https://www.swiggy.com/instamart" },
+  // Instamart lives inside the Swiggy app (it also has a separate app); the Swiggy app opens on Instamart but doesn't
+  // fill in the search from a link, so the name is pasted there. In a browser the link does search.
+  { id: "instamart", name: "Swiggy Instamart", kind: "grocery", pkg: "in.swiggy.android", hosts: ["www.swiggy.com", "swiggy.com"],
+    search: (q) => `https://www.swiggy.com/instamart/search?query=${enc(q)}`, home: "https://www.swiggy.com/instamart", pasteInApp: true },
   { id: "bigbasket", name: "BigBasket", kind: "grocery", pkg: "com.bigbasket.mobileapp", hosts: ["www.bigbasket.com", "bigbasket.com"],
     search: (q) => `https://www.bigbasket.com/ps/?q=${enc(q)}`, home: "https://www.bigbasket.com/" },
   { id: "jiomart", name: "JioMart", kind: "grocery", pkg: "com.jpl.jiomart", hosts: ["www.jiomart.com", "jiomart.com"],
     search: (q) => `https://www.jiomart.com/search/${enc(q)}`, home: "https://www.jiomart.com/" },
   { id: "swiggy", name: "Swiggy", kind: "food", pkg: "in.swiggy.android", hosts: ["www.swiggy.com", "swiggy.com"],
-    search: (q) => `https://www.swiggy.com/search?query=${enc(q)}`, home: "https://www.swiggy.com/" },
+    search: (q) => `https://www.swiggy.com/search?query=${enc(q)}`, home: "https://www.swiggy.com/", pasteInApp: true },
   { id: "zomato", name: "Zomato", kind: "food", pkg: "com.application.zomato", hosts: ["www.zomato.com", "zomato.com"],
     home: "https://www.zomato.com/" },
   { id: "magicpin", name: "magicpin", kind: "food", pkg: "com.magicpin.local", hosts: ["magicpin.in", "www.magicpin.in"],

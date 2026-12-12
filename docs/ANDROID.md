@@ -281,13 +281,19 @@ After you log in, the app remembers your server's public key. Before it switches
 In Blinkit, Zepto, Instamart, BigBasket, JioMart, Swiggy, Zomato or magicpin, tap **Share** on an item or restaurant and
 pick **FinTrack** ("Compare in FinTrack"). FinTrack opens its Compare page with the name filled in and buttons that open
 the same search in the *other* apps - in the app itself when it is installed, otherwise its website. The name is also
-copied, so where an app can't open a search directly (Zomato, magicpin) you paste it. You compare the final checkout
+copied, so where an app can't open a search directly you paste it: Zomato and magicpin open on their home page, and the
+Swiggy app opens on Instamart / food but doesn't fill in the search from a link.
+
+**Blinkit** shares the product *picture* with its name and link attached, so FinTrack only appears in its Share menu
+after you turn on **Show FinTrack when sharing pictures** (Compare page, off by default). FinTrack then reads only the
+attached text, never the picture; with it on, FinTrack also appears when sharing photos from other apps. Without it,
+use Blinkit's **Copy link** and paste into the Compare page. You compare the final checkout
 total yourself: prices depend on your address and fees, and these apps offer no official price data to outside apps.
 The page also shows your Groceries / Food budget left and this month's spend and orders per app (from captured payments).
 
 | Safeguard | How |
 |---|---|
-| Only text can be shared to FinTrack | the Share entry accepts `text/plain` only; there are no deep links into FinTrack screens |
+| Only text is read from shares | the main Share entry accepts `text/plain` only. A second entry for picture shares is disabled until the user turns it on, and even then only the attached text is read - the picture (`EXTRA_STREAM`) is never opened. No deep links into FinTrack screens |
 | Shared text stays on the phone | kept in memory until the Compare page takes it (then forgotten); never stored, logged or uploaded. Links in it are discarded (they can carry tracking/session codes); only a cleaned name of at most 80 characters is used |
 | The server never sees the item | the page only asks the server for `kind=grocery|food` to show your budget and per-app spend |
 | Only these apps can be opened | the native code accepts a fixed list of apps, `https` links only, and only that app's own web host; anything else is refused |

@@ -121,6 +121,28 @@ if (!xml.includes("android.intent.action.SEND")) {
   xml = xml.slice(0, end + "</intent-filter>".length) + share + xml.slice(end + "</intent-filter>".length);
   console.log("Manifest: added Share -> FinTrack (text only)");
 }
+// Optional second Share entry for apps that share a picture with the product name/link attached (e.g. Blinkit). It is
+// DISABLED here; the user can switch it on in FinTrack (Compare page). Only the attached text is read, never the picture.
+if (!xml.includes("SharePictureAlias")) {
+  const at = xml.indexOf(".MainActivity");
+  const end = at < 0 ? -1 : xml.indexOf("</activity>", at);
+  if (end < 0) throw new Error("Could not find MainActivity in AndroidManifest.xml");
+  const alias = `
+        <activity-alias
+            android:name=".SharePictureAlias"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Compare in FinTrack">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>`;
+  xml = xml.slice(0, end + "</activity>".length) + alias + xml.slice(end + "</activity>".length);
+  console.log("Manifest: added optional picture Share entry (off until the user turns it on)");
+}
 // Android 11+ only lets an app see other apps it names: just the shopping / food apps the Compare buttons can open
 // (no QUERY_ALL_PACKAGES).
 if (!xml.includes("<queries>")) {

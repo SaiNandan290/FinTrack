@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Copy, ExternalLink, Lightbulb, ShieldCheck, ShoppingCart, UtensilsCrossed } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Btn, Card, Input, Skeleton, cx, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { type Kind, parseShared, targetById, targetsFor } from "../lib/compare";
-import { copyName, openTarget, takeIncoming } from "../lib/compareActions";
+import { copyName, openTarget, pictureShareEnabled, setPictureShare, takeIncoming } from "../lib/compareActions";
 import { inr } from "../lib/format";
 
 interface Ctx {
@@ -26,7 +26,11 @@ export default function Compare() {
 
 function CompareInner() {
   const toast = useToast();
-  const initial = useMemo(() => { const t = takeIncoming(); return t ? parseShared(t) : null; }, []);
+  const shared = useMemo(() => takeIncoming(), []);
+  const initial = useMemo(() => (shared && shared.text ? parseShared(shared.text) : null), [shared]);
+  const pictureOnly = !!shared?.pictureOnly;
+  const [pictures, setPictures] = useState<boolean | null>(null); // null = not on Android
+  useEffect(() => { void pictureShareEnabled().then(setPictures); }, []);
   const [query, setQuery] = useState(initial?.query ?? "");
   const [kind, setKind] = useState<Kind>(initial?.kind ?? "grocery");
   const [source, setSource] = useState<string | null>(initial?.source ?? null);
@@ -46,7 +50,8 @@ function CompareInner() {
     if (!t) return;
     try {
       const how = await openTarget(t, query);
-      if (query.trim() && (!t.search || how === "app_home")) toast(`${t.name} opened. The name is copied, so paste it into the search.`, "info");
+      if (query.trim() && (!t.search || how === "app_home" || (t.pasteInApp && how === "app")))
+        toast(`${t.name} opened. The name is copied, so tap search and paste it.`, "info");
     } catch {
       toast(`Couldn't open ${t.name}`, "err");
     }
@@ -61,6 +66,12 @@ function CompareInner() {
         <h1 className="font-display text-2xl font-semibold">Compare before you buy</h1>
         <p className="text-sm text-muted mt-1">Open the same item in other apps and check the price for your address, then decide with your budget in view.</p>
       </div>
+
+      {pictureOnly && (
+        <Card className="border-high/40 text-sm">
+          That share only had a picture, with no product name or link. In Blinkit (or the app you shared from), tap <b>Copy link</b> and paste it into the box below.
+        </Card>
+      )}
 
       <Card className="space-y-4">
         <div className="flex gap-2" role="group" aria-label="What are you buying?">
@@ -132,6 +143,17 @@ function CompareInner() {
         <Card className="space-y-2">
           <h2 className="font-medium flex items-center gap-2"><Lightbulb size={16} aria-hidden="true" />Tips</h2>
           <ul className="list-disc pl-5 space-y-1 text-sm text-muted">{ctx.data.tips.map((t) => <li key={t}>{t}</li>)}</ul>
+        </Card>
+      )}
+
+      {pictures !== null && (
+        <Card className="text-sm">
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={pictures}
+              onChange={async (e) => { try { setPictures(await setPictureShare(e.target.checked)); } catch { toast("Couldn't change this setting", "err"); } }} />
+            <span>Show FinTrack when sharing pictures
+              <span className="block text-xs text-muted">Needed for apps like Blinkit, which share the product picture with its name attached. FinTrack reads only the attached name or link, never the picture. When this is on, FinTrack also appears when you share photos from other apps.</span></span>
+          </label>
         </Card>
       )}
 

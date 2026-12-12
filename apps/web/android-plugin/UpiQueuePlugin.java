@@ -2,6 +2,7 @@ package app.fintrack.mobile;
 
 import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
@@ -27,6 +28,7 @@ public class UpiQueuePlugin extends Plugin {
     // disk, never logged and never sent anywhere by the native code; the page cleans it on the phone.
     private static final int MAX_SHARE = 1000;
     private String pendingShare;
+    private boolean pendingPictureOnly;
 
     @Override
     public void load() {
@@ -47,13 +49,44 @@ public class UpiQueuePlugin extends Plugin {
     private boolean takeShareIntent(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
         String type = intent.getType();
-        if (type == null || !type.startsWith("text/")) return false;
+        boolean picture = type != null && type.startsWith("image/"); // only reachable when the user turned picture shares on
+        if (type == null || !(type.startsWith("text/") || picture)) return false;
+        // Only the text that comes with a share is read. A shared picture itself (EXTRA_STREAM) is never opened.
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
         String all = ((subject == null ? "" : subject) + " " + (text == null ? "" : text.toString())).trim();
-        if (all.isEmpty()) return false;
+        if (all.isEmpty()) {
+            if (!picture) return false;
+            pendingShare = null; pendingPictureOnly = true; // tell the page there was nothing to compare
+            return true;
+        }
         pendingShare = all.length() > MAX_SHARE ? all.substring(0, MAX_SHARE) : all;
+        pendingPictureOnly = false;
         return true;
+    }
+
+    // ---- "Show FinTrack when sharing pictures" (off by default). Some apps (e.g. Blinkit) share a product picture
+    // with its name/link attached, so FinTrack must accept picture shares to appear in their Share menu. This turns a
+    // separate Share entry on or off; with it off, FinTrack never appears when sharing photos.
+    private ComponentName pictureShareEntry() {
+        return new ComponentName(getContext().getPackageName(), UpiQueuePlugin.class.getPackage().getName() + ".SharePictureAlias");
+    }
+
+    @PluginMethod
+    public void getPictureShare(PluginCall call) {
+        int st = getContext().getPackageManager().getComponentEnabledSetting(pictureShareEntry());
+        call.resolve(new JSObject().put("enabled", st == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED));
+    }
+
+    @PluginMethod
+    public void setPictureShare(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        try {
+            getContext().getPackageManager().setComponentEnabledSetting(pictureShareEntry(),
+                on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP);
+        } catch (IllegalArgumentException | SecurityException e) { call.reject("not available"); return; }
+        call.resolve(new JSObject().put("enabled", on));
     }
 
     /** Hands the shared text to the page once, then forgets it. */
@@ -61,7 +94,9 @@ public class UpiQueuePlugin extends Plugin {
     public void takeShare(PluginCall call) {
         JSObject o = new JSObject();
         if (pendingShare != null) o.put("text", pendingShare);
+        if (pendingPictureOnly) o.put("pictureOnly", true);
         pendingShare = null;
+        pendingPictureOnly = false;
         call.resolve(o);
     }
 

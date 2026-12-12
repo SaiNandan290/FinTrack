@@ -30,7 +30,9 @@ export interface NativeApi {
   getCredits(): Promise<{ enabled: boolean }>;
   setCreditsEnabled(o: { enabled: boolean }): Promise<{ enabled: boolean }>;
   getLocalAddresses(): Promise<{ addresses: { name: string; address: string }[] }>;
-  takeShare(): Promise<{ text?: string }>;
+  takeShare(): Promise<{ text?: string; pictureOnly?: boolean }>;
+  getPictureShare(): Promise<{ enabled: boolean }>;
+  setPictureShare(o: { enabled: boolean }): Promise<{ enabled: boolean }>;
   openApp(o: { app: string; url: string }): Promise<{ opened: "app" | "app_home" | "browser" }>;
   addListener(event: "shareReceived", cb: () => void): Promise<PluginListenerHandle>;
 }
