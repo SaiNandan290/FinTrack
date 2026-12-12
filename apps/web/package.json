@@ -18,7 +18,8 @@
     "android:usb": "node scripts/android-usb.mjs",
     "test:discovery": "esbuild src/lib/discover.ts --bundle --format=esm --platform=node --outfile=.tmp/discover.mjs --log-level=error && node scripts/test-discovery.mjs && node scripts/test-net.mjs",
     "android:release": "node scripts/android-release.mjs",
-    "test:identity": "sh scripts/test-identity.sh"
+    "test:identity": "sh scripts/test-identity.sh",
+    "test:compare": "esbuild src/lib/compare.ts --bundle --format=esm --platform=node --outfile=.tmp/compare.mjs --log-level=error && node scripts/test-compare.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

@@ -14,7 +14,7 @@ from . import migrate
 from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .models import AppLog, Transaction, utcnow
-from .routers import account, admin, analytics, auth, chat, imports, plan, transactions, upi
+from .routers import account, admin, analytics, auth, chat, compare, imports, plan, transactions, upi
 from .services import identity, scheduler
 
 log = logging.getLogger("fintrack")
@@ -144,5 +144,5 @@ def health_identity(nonce: str = Query(..., min_length=32, max_length=128)):
     return {"key": identity.public_key_b64(), "sig": identity.sign(nonce)}
 
 
-for r in (auth, transactions, imports, plan, analytics, upi, chat, account, admin):
+for r in (auth, transactions, imports, plan, analytics, upi, chat, account, admin, compare):
     app.include_router(r.router)

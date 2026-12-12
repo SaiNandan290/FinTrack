@@ -30,3 +30,10 @@
 
 ## AI key handling
 The Gemini/Groq key is read only from `apps/api/.env` (or the host's environment variables). It is sent in an HTTP header, never put in a URL, never returned by any endpoint (`/chat/status` only says whether one is set), and the browser never sees it.
+
+**Compare before you buy.** Share → FinTrack accepts plain text only and adds no deep links; the shared text stays in
+memory on the device until the Compare page takes it, links are discarded and the cleaned query is capped at 80
+characters with markup and control/bidi characters removed. The server endpoint `/compare/context` takes only
+`kind=grocery|food` (validated enum, per-user rate limit) and returns the user's own budget and per-app spend. The
+native `openApp` method opens only an allow-listed app id with an `https` URL on that app's own host, so a compromised
+page cannot launch arbitrary intents; Android package visibility is limited to the 7 named packages.

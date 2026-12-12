@@ -1,7 +1,9 @@
 package app.fintrack.mobile;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -19,6 +21,73 @@ import org.json.JSONException;
 /** JS bridge: the WebView uploads queued events with its own auth token; native code never sees credentials. */
 @CapacitorPlugin(name = "UpiQueue", permissions = { @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS }) })
 public class UpiQueuePlugin extends Plugin {
+
+    // ---- Share -> FinTrack ("Compare before you buy") ------------------------------------------------------------
+    // Text shared from another app is kept in memory only until FinTrack's own page takes it. It is never written to
+    // disk, never logged and never sent anywhere by the native code; the page cleans it on the phone.
+    private static final int MAX_SHARE = 1000;
+    private String pendingShare;
+
+    @Override
+    public void load() {
+        if (getActivity() != null && takeShareIntent(getActivity().getIntent())) {
+            getActivity().setIntent(new Intent(Intent.ACTION_MAIN)); // don't re-read it if the screen is re-created
+        }
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (takeShareIntent(intent)) {
+            if (getActivity() != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+            notifyListeners("shareReceived", new JSObject()); // no text in the event; the page asks for it
+        }
+    }
+
+    private boolean takeShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+        String type = intent.getType();
+        if (type == null || !type.startsWith("text/")) return false;
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        String all = ((subject == null ? "" : subject) + " " + (text == null ? "" : text.toString())).trim();
+        if (all.isEmpty()) return false;
+        pendingShare = all.length() > MAX_SHARE ? all.substring(0, MAX_SHARE) : all;
+        return true;
+    }
+
+    /** Hands the shared text to the page once, then forgets it. */
+    @PluginMethod
+    public void takeShare(PluginCall call) {
+        JSObject o = new JSObject();
+        if (pendingShare != null) o.put("text", pendingShare);
+        pendingShare = null;
+        call.resolve(o);
+    }
+
+    // ---- Open another shopping / food-delivery app (rules in CompareApps: fixed apps, https, own hosts only) ----
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String app = call.getString("app"), url = call.getString("url");
+        String pkg = CompareApps.packageOf(app);
+        if (pkg == null || !CompareApps.allowedLink(url, CompareApps.hostsOf(app))) { call.reject("not allowed"); return; }
+        Uri u = Uri.parse(url);
+        if (u == null || !"https".equals(u.getScheme()) || u.getHost() == null || !CompareApps.hostsOf(app).contains(u.getHost().toLowerCase())) {
+            call.reject("not allowed"); return;
+        }
+        String opened;
+        try {
+            getContext().startActivity(new Intent(Intent.ACTION_VIEW, u).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            opened = "app";
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Intent launch = getContext().getPackageManager() == null ? null : getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            try {
+                if (launch != null) { getContext().startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); opened = "app_home"; }
+                else { getContext().startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); opened = "browser"; }
+            } catch (ActivityNotFoundException | SecurityException e2) { call.reject("could not open"); return; }
+        }
+        call.resolve(new JSObject().put("opened", opened));
+    }
     @PluginMethod
     public void isAccessGranted(PluginCall call) {
         String enabled = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");

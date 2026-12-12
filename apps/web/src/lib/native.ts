@@ -1,5 +1,5 @@
 // Single registration of the native plugin, shared by upi.ts and discover.ts.
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
 export interface UpiLogEntry { ts: number; pkg: string; result: string }
 export type ReviewReason = "new_sender" | "unclear_wording" | "possible_duplicate" | "possible_self_transfer";
@@ -30,6 +30,9 @@ export interface NativeApi {
   getCredits(): Promise<{ enabled: boolean }>;
   setCreditsEnabled(o: { enabled: boolean }): Promise<{ enabled: boolean }>;
   getLocalAddresses(): Promise<{ addresses: { name: string; address: string }[] }>;
+  takeShare(): Promise<{ text?: string }>;
+  openApp(o: { app: string; url: string }): Promise<{ opened: "app" | "app_home" | "browser" }>;
+  addListener(event: "shareReceived", cb: () => void): Promise<PluginListenerHandle>;
 }
 export const Native = registerPlugin<NativeApi>("UpiQueue");
 export const isNative = Capacitor.isNativePlatform();

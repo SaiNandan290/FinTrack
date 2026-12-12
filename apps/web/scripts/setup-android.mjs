@@ -106,6 +106,29 @@ if (!xml.includes("SmsReceiver")) {
   xml = xml.replace("</application>", receiver + "</application>");
   console.log("Manifest: added bank-SMS receiver");
 }
+// Share -> FinTrack ("Compare before you buy"): FinTrack appears in the Share menu for plain text only (product and
+// restaurant names/links). No deep links into FinTrack are added, so other apps can't open FinTrack screens directly.
+if (!xml.includes("android.intent.action.SEND")) {
+  const at = xml.indexOf(".MainActivity");
+  const end = at < 0 ? -1 : xml.indexOf("</intent-filter>", at);
+  if (end < 0) throw new Error("Could not find MainActivity's intent-filter in AndroidManifest.xml");
+  const share = `
+            <intent-filter android:label="Compare in FinTrack">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>`;
+  xml = xml.slice(0, end + "</intent-filter>".length) + share + xml.slice(end + "</intent-filter>".length);
+  console.log("Manifest: added Share -> FinTrack (text only)");
+}
+// Android 11+ only lets an app see other apps it names: just the shopping / food apps the Compare buttons can open
+// (no QUERY_ALL_PACKAGES).
+if (!xml.includes("<queries>")) {
+  const pkgs = ["com.grofers.customerapp", "com.zeptoconsumerapp", "in.swiggy.android", "com.bigbasket.mobileapp",
+    "com.jpl.jiomart", "com.application.zomato", "com.magicpin.local"];
+  xml = xml.replace("<application", `<queries>\n${pkgs.map((p) => `        <package android:name="${p}" />`).join("\n")}\n    </queries>\n    <application`);
+  console.log("Manifest: added package visibility for the Compare apps");
+}
 // 4) no backups of app data: the payment queue, the dedupe key and the login session must not end up in Google Drive
 //    backups or be copied to another phone. (Android 12+ also needs the data-extraction rules for device-to-device transfer.)
 xml = xml.replace(/\s+android:allowBackup="(true|false)"/, "").replace(/\s+android:fullBackupContent="[^"]*"/, "").replace(/\s+android:dataExtractionRules="[^"]*"/, "");

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, CloudOff, FileUp, LayoutDashboard, ListChecks, PieChart, Settings, ShieldCheck, Target } from "lucide-react";
+import { Bot, CloudOff, FileUp, LayoutDashboard, ListChecks, PieChart, Settings, ShieldCheck, ShoppingCart, Target } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api, queuedCount } from "../lib/api";
+import { onShare, receiveShare } from "../lib/compareActions";
 import { cx } from "./ui";
 
 const NAV = [
@@ -11,6 +12,7 @@ const NAV = [
   { to: "/visualize", label: "Visuals", icon: PieChart },
   { to: "/plan", label: "Plan", icon: Target },
   { to: "/chat", label: "Ask", icon: Bot },
+  { to: "/compare", label: "Compare", icon: ShoppingCart, desktopOnly: true },
   { to: "/import", label: "Import", icon: FileUp, desktopOnly: true },
   { to: "/settings", label: "Settings", icon: Settings, desktopOnly: true },
 ];
@@ -20,6 +22,14 @@ export default function Layout() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ is_admin: boolean }>("/auth/me") });
   const nav = me.data?.is_admin ? [...NAV, { to: "/admin", label: "Admin", icon: ShieldCheck, desktopOnly: true }] : NAV;
   useEffect(() => { const t = setInterval(() => setQ(queuedCount()), 2000); return () => clearInterval(t); }, []);
+  // Share -> FinTrack: something shared from another app opens the Compare page (only after login - this shell
+  // is only shown to a signed-in user; until then the shared text waits in the phone's memory).
+  const navigate = useNavigate();
+  useEffect(() => {
+    const check = async () => { if (await receiveShare()) navigate("/compare", { state: { n: Date.now() } }); };
+    void check();
+    return onShare(() => { void check(); });
+  }, [navigate]);
   return (
     <div className="min-h-dvh md:flex">
       <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 p-5 sticky top-0 h-dvh">

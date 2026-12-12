@@ -7,6 +7,7 @@ import { api, flushQueue, hasSession, onAuthChange, onServerChange, pinnedKey, p
 import { linkUpiAccount, watchUpi } from "./lib/upi";
 import Admin from "./pages/Admin";
 import Auth from "./pages/Auth";
+import Compare from "./pages/Compare";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import Import from "./pages/Import";
@@ -51,6 +52,7 @@ function Shell() {
             <Route path="transactions" element={<Transactions />} />
             <Route path="visualize" element={<Visualize />} />
             <Route path="plan" element={<Plan />} />
+            <Route path="compare" element={<Compare />} />
             <Route path="chat" element={<Chat />} />
             <Route path="import" element={<Import />} />
             <Route path="settings" element={<Settings />} />

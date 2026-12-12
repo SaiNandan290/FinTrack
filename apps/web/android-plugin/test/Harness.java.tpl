@@ -70,6 +70,7 @@ class T {
     securityTests();
     creditTests();
     modeTests();
+    linkTests();
   }
 
   static void t(String name, boolean cond) { if (!cond) { fail++; System.out.println("FAIL " + name); } }
@@ -202,5 +203,24 @@ class T {
     t("notif upi", n1 != null && "UPI".equals(n1.mode));
     UpiParser.Parsed n2 = UpiParser.parseAny("HDFC Bank", "Rs 5,000 debited from A/c XX1234 via NEFT to Rahul K on 02-12");
     t("notif neft", n2 != null && "NEFT".equals(n2.mode));
+  }
+
+  static void linkTests() {
+    java.util.List<String> bl = CompareApps.hostsOf("blinkit"), sw = CompareApps.hostsOf("instamart");
+    Object[][] cases = {
+      {"https://blinkit.com/s/?q=amul%20milk", bl, true}, {"https://blinkit.com/", bl, true}, {"https://blinkit.com", bl, true},
+      {"https://www.swiggy.com/instamart/search?query=milk", sw, true},
+      {"https://evil.com\\@blinkit.com", bl, false}, {"https://blinkit.com@evil.com/", bl, false}, {"https://blinkit.com.evil.com/", bl, false},
+      {"http://blinkit.com/", bl, false}, {"intent://blinkit.com/#Intent;scheme=https;end", bl, false}, {"javascript:alert(1)", bl, false},
+      {"https://blinkit.com/s/?q=a b", bl, false}, {"https://blinkit.com/\n", bl, false}, {"HTTPS://blinkit.com/", bl, false},
+      {"https://blinkit.comevil.net/", bl, false}, {"https://www.swiggy.com:444/x", sw, false}, {"", bl, false}, {null, bl, false},
+      {"https://www.swiggy.com/x", bl, false},
+    };
+    for (Object[] c : cases) {
+      @SuppressWarnings("unchecked") boolean got = CompareApps.allowedLink((String) c[0], (java.util.List<String>) c[1]);
+      t("link " + c[0], got == (Boolean) c[2]);
+    }
+    t("unknown app has no package", CompareApps.packageOf("evilapp") == null && CompareApps.hostsOf("evilapp").isEmpty());
+    t("null app", CompareApps.packageOf(null) == null && CompareApps.hostsOf(null).isEmpty());
   }
 }

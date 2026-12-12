@@ -274,3 +274,21 @@ Every build (debug and release) now turns **off Android backup** of FinTrack's d
 
 ## Server identity (why "Find my PC" may refuse an address)
 After you log in, the app remembers your server's public key. Before it switches to a different address automatically (PC got a new IP, USB reconnect, a remembered address), the new address must sign a random challenge with the matching private key (`GET /health/identity`). Another device on the Wi-Fi that merely answers like FinTrack never receives your session. If you reset the server's key (deleted `apps/api/.dev-secret` or changed `SECRET_KEY`), "Find my PC" says the server is different and offers *use it and sign in again*.
+
+
+## Compare before you buy (Share → FinTrack)
+
+In Blinkit, Zepto, Instamart, BigBasket, JioMart, Swiggy, Zomato or magicpin, tap **Share** on an item or restaurant and
+pick **FinTrack** ("Compare in FinTrack"). FinTrack opens its Compare page with the name filled in and buttons that open
+the same search in the *other* apps - in the app itself when it is installed, otherwise its website. The name is also
+copied, so where an app can't open a search directly (Zomato, magicpin) you paste it. You compare the final checkout
+total yourself: prices depend on your address and fees, and these apps offer no official price data to outside apps.
+The page also shows your Groceries / Food budget left and this month's spend and orders per app (from captured payments).
+
+| Safeguard | How |
+|---|---|
+| Only text can be shared to FinTrack | the Share entry accepts `text/plain` only; there are no deep links into FinTrack screens |
+| Shared text stays on the phone | kept in memory until the Compare page takes it (then forgotten); never stored, logged or uploaded. Links in it are discarded (they can carry tracking/session codes); only a cleaned name of at most 80 characters is used |
+| The server never sees the item | the page only asks the server for `kind=grocery|food` to show your budget and per-app spend |
+| Only these apps can be opened | the native code accepts a fixed list of apps, `https` links only, and only that app's own web host; anything else is refused |
+| No broad app visibility | Android `<queries>` names just these 7 packages (no `QUERY_ALL_PACKAGES`), no Accessibility Service, no screen reading |

@@ -9,8 +9,8 @@ from ..config import get_settings
 log = logging.getLogger("fintrack.categorizer")
 
 MERCHANT_RULES: list[tuple[str, list[str]]] = [
-    ("Groceries", ["bigbasket", "blinkit", "zepto", "dmart", "d-mart", "grocer", "supermarket", "reliance fresh", "instamart", "kirana", "vegetable", "milk"]),
-    ("Food", ["swiggy", "zomato", "restaurant", "cafe", "dominos", "mcdonald", "kfc", "pizza", "burger", "biryani", "starbucks", "bakery", "hotel", "dhaba", "chai", "eatery"]),
+    ("Groceries", ["bigbasket", "blinkit", "zepto", "dmart", "d-mart", "grocer", "supermarket", "reliance fresh", "instamart", "kirana", "kiranakart", "jiomart", "bbnow", "vegetable", "milk"]),
+    ("Food", ["swiggy", "zomato", "restaurant", "cafe", "dominos", "mcdonald", "kfc", "pizza", "burger", "biryani", "starbucks", "bakery", "hotel", "dhaba", "chai", "eatery", "bundl", "magicpin", "eatsure"]),
     ("Transport", ["uber", "ola", "rapido", "irctc", "redbus", "metro", "petrol", "fuel", "hpcl", "bpcl", "iocl", "indian oil", "shell", "fastag", "parking", "auto", "cab", "railway", "bus"]),
     ("Shopping", ["amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "decathlon", "ikea", "mall", "store"]),
     ("Subscriptions", ["netflix", "spotify", "hotstar", "prime video", "youtube", "apple", "google play", "zee5", "sonyliv", "subscription"]),
