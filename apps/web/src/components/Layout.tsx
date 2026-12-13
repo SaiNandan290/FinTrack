@@ -56,11 +56,11 @@ export default function Layout() {
         <div className="page-host"><Outlet /></div>
       </main>
       {adding && <TxForm onClose={() => setAdding(false)} />}
-      <nav aria-label="Main" className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur border-t border-line/70 safe-bottom">
+      <nav aria-label="Main" className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur border-t border-line safe-bottom">
         <div className="grid grid-cols-5 items-center">
           {MOBILE_NAV.slice(0, 2).map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx("flex flex-col items-center gap-1 py-2.5 text-[11px]", isActive ? "text-brand" : "text-muted")}>
-              <n.icon size={20} />{n.label}
+            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx("flex flex-col items-center gap-1 py-2.5 text-[11px]", isActive ? "text-[#b6abff] font-semibold" : "text-muted")}>
+              <n.icon size={22} />{n.label}
             </NavLink>
           ))}
           <div className="flex justify-center">
@@ -70,8 +70,8 @@ export default function Layout() {
             </button>
           </div>
           {MOBILE_NAV.slice(2).map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx("flex flex-col items-center gap-1 py-2.5 text-[11px]", isActive ? "text-brand" : "text-muted")}>
-              <n.icon size={20} />{n.label}
+            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx("flex flex-col items-center gap-1 py-2.5 text-[11px]", isActive ? "text-[#b6abff] font-semibold" : "text-muted")}>
+              <n.icon size={22} />{n.label}
             </NavLink>
           ))}
         </div>

@@ -33,6 +33,7 @@ body {
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 8px; }
 .safe-top { padding-top: env(safe-area-inset-top); }
+@media (max-width: 767.98px) { body { background-image: none; } }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Phone: keep each page's heading clear of the profile icon (top right). */
 @media (max-width: 767.98px) {

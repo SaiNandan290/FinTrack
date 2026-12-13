@@ -30,7 +30,7 @@ export function ProfileMenu({ email, isAdmin }: { email?: string; isAdmin?: bool
   }, [open]);
 
   const go = (to: string) => { setOpen(false); navigate(to); };
-  const item = "flex w-full items-center gap-3 rounded-xl px-3 h-12 text-[15px] text-left hover:bg-line/60 focus:bg-line/60 outline-none";
+  const item = "flex w-full items-center gap-3 rounded-xl px-3 h-12 text-[15px] text-left hover:bg-brand/15 focus:bg-brand/15 outline-none";
 
   return (
     <div className="md:hidden">
@@ -42,18 +42,18 @@ export function ProfileMenu({ email, isAdmin }: { email?: string; isAdmin?: bool
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-40 bg-ink/60" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="fixed inset-0 z-40 bg-[rgba(8,6,22,0.62)]" onClick={() => setOpen(false)} aria-hidden="true" />
           <div ref={menu} role="menu" aria-label="Profile"
-            className="absolute right-4 z-50 w-64 rounded-2xl border border-line bg-raised p-2 shadow-2xl shadow-black/40"
+            className="absolute right-4 z-50 w-64 rounded-[18px] border border-[#4a438f] bg-raised p-2 shadow-2xl shadow-black/45"
             style={{ top: "calc(env(safe-area-inset-top) + 4.5rem)" }}>
             <div className="flex items-center gap-3 px-3 pt-2 pb-3 mb-1 border-b border-line">
               <span className="size-10 shrink-0 rounded-full bg-brand text-ink font-bold flex items-center justify-center">{initial}</span>
-              <span className="min-w-0 text-sm text-muted truncate">{email ?? "Signed in"}</span>
+              <span className="min-w-0 flex flex-col"><b className="text-[15px] text-text">Signed in</b><span className="text-xs text-muted truncate">{email ?? ""}</span></span>
             </div>
-            <button role="menuitem" type="button" className={item} onClick={() => go("/settings")}><Settings size={20} className="text-brand" aria-hidden="true" />Settings</button>
-            {isAdmin && <button role="menuitem" type="button" className={item} onClick={() => go("/admin")}><ShieldCheck size={20} className="text-brand" aria-hidden="true" />Admin area</button>}
+            <button role="menuitem" type="button" className={item} onClick={() => go("/settings")}><Settings size={20} className="text-[#b6abff]" aria-hidden="true" />Settings</button>
+            {isAdmin && <button role="menuitem" type="button" className={item} onClick={() => go("/admin")}><ShieldCheck size={20} className="text-[#b6abff]" aria-hidden="true" />Admin area</button>}
             <div className="my-1 h-px bg-line" />
-            <button role="menuitem" type="button" className={`${item} text-critical`} onClick={() => { setOpen(false); logout(); }}><LogOut size={20} aria-hidden="true" />Log out</button>
+            <button role="menuitem" type="button" className={`${item} text-[#ff8a9a]`} onClick={() => { setOpen(false); logout(); }}><LogOut size={20} aria-hidden="true" />Log out</button>
           </div>
         </>
       )}

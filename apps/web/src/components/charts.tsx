@@ -1,12 +1,12 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Sankey, Tooltip, Treemap, XAxis, YAxis, ReferenceDot } from "recharts";
-import { compact, inr, monthLabel } from "../lib/format";
+import { compact as compactInr, inr, monthLabel } from "../lib/format";
 import { CatRow, PRIORITY_COLOR, Priority, Summary, Trend } from "../lib/types";
 
 export const PALETTE = ["#8b7bff", "#ff5d73", "#ffb347", "#4cc9f0", "#5eeaa8", "#ff8fd8", "#f7e463", "#c084fc", "#fb923c", "#6ee7ff", "#a3e635", "#f472b6"];
 const tip = { contentStyle: { background: "#2a2559", border: "1px solid #3a3478", borderRadius: 14, color: "#f1eeff", fontSize: 13 }, itemStyle: { color: "#f1eeff" }, labelStyle: { color: "#a59fd0" } };
 
 /** Two concentric rings: inner = priority totals, outer = categories tinted by their priority. */
-export function PriorityRing({ s, size = 300 }: { s: Summary; size?: number }) {
+export function PriorityRing({ s, size = 300, compact = false }: { s: Summary; size?: number; compact?: boolean }) {
   const inner = s.by_priority.map((p) => ({ name: p.name, value: p.amount, fill: PRIORITY_COLOR[p.name as Priority] }));
   const shade: Record<string, number> = {};
   const outer = s.by_category.slice(0, 14).map((c) => {
@@ -30,8 +30,9 @@ export function PriorityRing({ s, size = 300 }: { s: Summary; size?: number }) {
       </ResponsiveContainer>
       <div className="absolute inset-0 grid place-items-center pointer-events-none">
         <div className="text-center">
-          <div className="font-display text-3xl font-semibold num">{inr(s.expense)}</div>
-          <div className="text-xs text-muted">spent{s.income ? ` of ${compact(s.income)}` : ""}</div>
+          {compact ? <div className="text-[10px] leading-3 text-muted">Spent</div> : null}
+          <div className={compact ? "text-[15px] font-bold leading-5 num" : "font-display text-3xl font-semibold num"}>{compact ? compactInr(s.expense) : inr(s.expense)}</div>
+          {compact ? null : <div className="text-xs text-muted">spent{s.income ? ` of ${compactInr(s.income)}` : ""}</div>}
         </div>
       </div>
     </div>
@@ -109,7 +110,7 @@ export function TrendChart({ t }: { t: Trend }) {
         </defs>
         <CartesianGrid stroke="#3a3478" strokeOpacity={0.4} vertical={false} />
         <XAxis dataKey="label" tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} />
-        <YAxis tickFormatter={compact} tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} width={52} />
+        <YAxis tickFormatter={compactInr} tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} width={52} />
         <Tooltip {...tip} formatter={(v: number, n: string) => [inr(v), n]} />
         <Area type="monotone" dataKey="income" name="Income" stroke="#5eeaa8" strokeWidth={2.5} fill="url(#gInc)" connectNulls />
         <Area type="monotone" dataKey="expense" name="Spent" stroke="#ff5d73" strokeWidth={2.5} fill="url(#gExp)" connectNulls />
@@ -173,7 +174,7 @@ export function PaymentBars({ s }: { s: Summary }) {
       <BarChart data={s.by_payment_method}>
         <CartesianGrid stroke="#3a3478" strokeOpacity={0.4} vertical={false} />
         <XAxis dataKey="name" tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} />
-        <YAxis tickFormatter={compact} tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
+        <YAxis tickFormatter={compactInr} tick={{ fill: "#a59fd0", fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
         <Tooltip {...tip} formatter={(v: number) => inr(v)} cursor={{ fill: "rgba(255,255,255,.04)" }} />
         <Bar dataKey="amount" radius={[10, 10, 0, 0]}>{s.by_payment_method.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}</Bar>
       </BarChart>

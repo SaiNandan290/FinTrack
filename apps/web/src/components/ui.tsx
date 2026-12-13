@@ -6,7 +6,7 @@ import { Priority, PRIORITY_COLOR } from "../lib/types";
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("rounded-3xl bg-surface/90 border border-line/60 p-5", className)}>{children}</section>;
+  return <section className={cx("rounded-3xl bg-surface/90 border border-line/60 p-5 max-md:rounded-[20px] max-md:bg-surface max-md:border-line max-md:p-4", className)}>{children}</section>;
 }
 
 export function Btn({ variant = "primary", className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "soft" }) {
@@ -78,6 +78,18 @@ export function MonthProvider({ children }: { children: ReactNode }) {
   const [month, setMonth] = useState(currentMonth());
   return <MonthCtx.Provider value={{ month, setMonth }}>{children}</MonthCtx.Provider>;
 }
+/** Phone Home: the month as small text with arrows under the title (same month state as MonthNav). */
+export function MonthNavCompact() {
+  const { month, setMonth } = useMonth();
+  return (
+    <div className="flex items-center gap-0.5 text-[13px] text-muted -ml-1.5">
+      <button className="w-7 h-7 grid place-items-center rounded-lg hover:bg-raised" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month"><ChevronLeft size={16} /></button>
+      <span className="num">{monthLabel(month)}</span>
+      <button className="w-7 h-7 grid place-items-center rounded-lg hover:bg-raised" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month"><ChevronRight size={16} /></button>
+    </div>
+  );
+}
+
 export function MonthNav() {
   const { month, setMonth } = useMonth();
   return (

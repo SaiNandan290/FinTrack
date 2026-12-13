@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { PriorityRing, TrendChart } from "../components/charts";
 import { Shortcuts } from "../components/Shortcuts";
 import { TxForm } from "../components/TxForm";
-import { Btn, Card, Empty, MonthNav, PriorityBadge, Skeleton, useMonth, useToast } from "../components/ui";
+import { Btn, Card, Empty, MonthNav, MonthNavCompact, PriorityBadge, Skeleton, useMonth, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { inr, pct, dayLabel } from "../lib/format";
 import { useSummary, useTrend } from "../lib/hooks";
@@ -27,9 +27,10 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-semibold">Your month</h1>
-        <div className="flex items-center gap-2"><MonthNav /><span className="hidden md:inline-flex"><Btn onClick={() => setAdding(true)}><Plus size={18} /> Add spend</Btn></span></div>
+      <header className="flex flex-wrap items-center justify-between gap-3 max-md:flex-col max-md:items-start max-md:gap-1">
+        <h1 className="font-display text-3xl font-semibold max-md:text-[26px] max-md:leading-[30px]">Your month</h1>
+        <div className="md:hidden"><MonthNavCompact /></div>
+        <div className="hidden md:flex items-center gap-2"><MonthNav /><span className="inline-flex"><Btn onClick={() => setAdding(true)}><Plus size={18} /> Add spend</Btn></span></div>
       </header>
       <Shortcuts />
 
@@ -38,7 +39,7 @@ export default function Dashboard() {
       ) : (
         <>
           {s.pending_count > 0 && (
-            <Card className="flex flex-wrap items-center gap-3 !p-4 border-high/40">
+            <Card className="flex flex-wrap items-center gap-3 !p-4 border-high/40 max-md:hidden">
               <Repeat className="text-high" size={20} />
               <p className="flex-1 text-sm min-w-48">{(() => {
                 const review = s.pending_review_count ?? 0, recurring = s.pending_count - review;
@@ -50,11 +51,45 @@ export default function Dashboard() {
               <Btn onClick={confirmAll}>Confirm all</Btn>
             </Card>
           )}
+          {s.pending_count > 0 && (
+            <div className="md:hidden flex items-center gap-2.5 rounded-2xl px-3 py-2.5 bg-high/10 border border-high/40">
+              <Repeat size={20} className="text-high shrink-0" aria-hidden="true" />
+              <span className="flex-1 min-w-0 text-[13px] leading-[17px]"><b>{s.pending_count} payment{s.pending_count > 1 ? "s" : ""} to check</b><br /><span className="text-muted">{inr(s.pending_total)}</span></span>
+              <button type="button" onClick={confirmAll} className="h-9 px-2.5 rounded-xl border border-high/50 text-high text-[13px] font-semibold">Confirm all</button>
+              <Link to="/transactions?status=pending" className="h-9 px-3.5 rounded-xl bg-high text-[#2a1a00] text-[13px] font-bold grid place-items-center">Review</Link>
+            </div>
+          )}
 
           {s.transaction_count === 0 ? (
             <Card><Empty title="No spends in this month yet" hint="Add one by hand, import your existing budget file, or (on Android) let UPI payments log themselves." action={<div className="flex gap-2 justify-center"><Btn onClick={() => setAdding(true)}>Add spend</Btn><Link to="/import"><Btn variant="soft">Import a file</Btn></Link></div>} /></Card>
           ) : (
-            <div className="grid lg:grid-cols-5 gap-5">
+            <>
+            <section className="md:hidden rounded-[20px] bg-surface border border-line p-4 space-y-3.5">
+              <div className="flex items-center gap-4">
+                <div className="w-[148px] shrink-0"><PriorityRing s={s} size={148} compact /></div>
+                <ul className="flex-1 space-y-2 text-[13px]">
+                  {s.by_priority.map((p) => (
+                    <li key={p.name} className="flex justify-between"><span className="flex items-center gap-1.5 text-muted"><i className="size-2 rounded-full" style={{ background: PRIORITY_COLOR[p.name as Priority] }} />{p.name.charAt(0).toUpperCase() + p.name.slice(1)}</span><b className="num">{pct(p.share)}</b></li>
+                  ))}
+                </ul>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-raised px-2.5 py-2"><div className="text-[11px] text-muted">Income</div><b className="text-[15px] num">{inr(s.income)}</b></div>
+                <div className="rounded-xl bg-raised px-2.5 py-2"><div className="text-[11px] text-muted">Saved</div><b className={`text-[15px] num ${s.savings >= 0 ? "text-low" : "text-critical"}`}>{inr(s.savings)}</b></div>
+                <div className="rounded-xl bg-raised px-2.5 py-2"><div className="text-[11px] text-muted">Savings rate</div><b className="text-[15px] num">{pct(s.savings_rate)}</b></div>
+              </div>
+              {s.income_source === "none" && <p className="text-xs text-muted">No income yet: <Link to="/plan" className="text-brand">add it in Plan</Link>.</p>}
+            </section>
+            <section className="md:hidden rounded-[20px] bg-surface border border-line p-4 space-y-3">
+              <h2 className="font-display text-lg font-semibold">Biggest categories</h2>
+              {s.by_category.slice(0, 5).map((c) => (
+                <div key={c.category} className="space-y-1.5 text-[13px]">
+                  <div className="flex justify-between"><span>{c.category}</span><b className="num">{inr(c.amount)}</b></div>
+                  <div className="h-1.5 rounded-full bg-raised"><div className="h-1.5 rounded-full" style={{ width: `${Math.max(c.share * 100, 2)}%`, background: PRIORITY_COLOR[c.priority] }} /></div>
+                </div>
+              ))}
+            </section>
+            <div className="grid lg:grid-cols-5 gap-5 max-md:hidden">
               <Card className="lg:col-span-2 flex flex-col items-center gap-4">
                 <PriorityRing s={s} />
                 <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs text-muted">
@@ -78,6 +113,7 @@ export default function Dashboard() {
                 </Card>
               </div>
             </div>
+            </>
           )}
 
           {t && t.months.some((m) => m.expense > 0) && (
