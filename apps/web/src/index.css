@@ -33,6 +33,12 @@ body {
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 8px; }
 .safe-top { padding-top: env(safe-area-inset-top); }
+.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+/* Phone: keep each page's heading clear of the profile icon (top right). */
+@media (max-width: 767.98px) {
+  .page-host > * > :first-child { padding-right: 3.5rem; }
+  .main-top { padding-top: calc(env(safe-area-inset-top) + 1.25rem); } /* phone: 20px gap under the status bar, level with the profile icon */
+}
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @keyframes ring-in { from { opacity: 0; transform: rotate(-24deg) scale(.96); } to { opacity: 1; transform: none; } }

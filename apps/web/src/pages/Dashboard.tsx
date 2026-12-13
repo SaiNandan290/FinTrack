@@ -3,6 +3,7 @@ import { AlertTriangle, Plus, Repeat } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PriorityRing, TrendChart } from "../components/charts";
+import { Shortcuts } from "../components/Shortcuts";
 import { TxForm } from "../components/TxForm";
 import { Btn, Card, Empty, MonthNav, PriorityBadge, Skeleton, useMonth, useToast } from "../components/ui";
 import { api } from "../lib/api";
@@ -28,8 +29,9 @@ export default function Dashboard() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-semibold">Your month</h1>
-        <div className="flex items-center gap-2"><MonthNav /><Btn onClick={() => setAdding(true)}><Plus size={18} /> Add spend</Btn></div>
+        <div className="flex items-center gap-2"><MonthNav /><span className="hidden md:inline-flex"><Btn onClick={() => setAdding(true)}><Plus size={18} /> Add spend</Btn></span></div>
       </header>
+      <Shortcuts />
 
       {isLoading || !s ? (
         <div className="grid md:grid-cols-2 gap-5"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
