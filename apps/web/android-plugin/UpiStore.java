@@ -14,10 +14,13 @@ import org.json.JSONObject;
 /**
  * App-private queue of already-redacted events awaiting upload. Holds no raw notification or SMS text.
  *
- * Every event is linked to the FinTrack account that was signed in when it was captured ("owner" = the account's
- * random account_id, never the e-mail). Only that account can read or upload it, so if someone else signs in on this
- * phone they never see or receive your payments. Capture keeps working while you are signed out; those payments stay
- * linked to the last account and upload when it signs in again.
+ * Every event is linked to the FinTrack account this phone records for (the "pin" = that account's random
+ * account_id, never the e-mail). The pin is set when an account turns payment capture on, and it does NOT follow
+ * whoever signs in: it moves only when its owner lets go, when another account proves it knows the owner's password
+ * (checked by the server), or when the owner's account is deleted. Only the linked account can read or upload its
+ * events, so someone else signing in on this phone never sees or receives them. Capture keeps working while signed
+ * out or while another account is signed in; those payments wait for the pinned account's next sign-in.
+ * Events captured while no account holds the pin wait unassigned and go to the next account that takes the pin.
  */
 final class UpiStore {
     private static final String PREFS = "fintrack_upi_queue";
@@ -33,14 +36,46 @@ final class UpiStore {
         try { return new JSONArray(prefs(c).getString(key, "[]")); } catch (JSONException e) { return new JSONArray(); }
     }
 
-    // ---- account link
+    // ---- signed-in account (told by the app after each sign-in; used only to decide who may change capture settings)
     static synchronized String owner(Context c) { return prefs(c).getString("owner", ""); }
 
-    /** Called by the app after sign-in. Events captured before any account was ever linked are adopted by it. */
+    /** Called by the app after sign-in. Does NOT move the pin: payments keep going to the account this phone records for. */
     static synchronized void setOwner(Context c, String owner) {
-        if (owner == null) owner = "";
-        prefs(c).edit().putString("owner", owner).apply();
-        if (owner.isEmpty()) return;
+        ensurePinMigrated(c); // before the first sign-in after this update, so the account the phone remembered keeps it
+        prefs(c).edit().putString("owner", owner == null ? "" : owner).apply();
+    }
+
+    // ---- the pin: which account this phone records payments for
+    static synchronized String pin(Context c) { ensurePinMigrated(c); return prefs(c).getString("pin", ""); }
+    static synchronized String pinName(Context c) { return prefs(c).getString("pin_name", ""); }
+    /** Public identity key of the server the link was made on: a switch is accepted only from that same server. */
+    static synchronized String pinServer(Context c) { return prefs(c).getString("pin_server", ""); }
+    static synchronized long pinSince(Context c) { return prefs(c).getLong("pin_since", 0L); }
+
+    /** Is payment capture on at all (notification access granted, or bank SMS capture switched on)? */
+    static boolean captureOn(Context c) {
+        if (smsEnabled(c)) return true;
+        String enabled = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return enabled != null && enabled.contains(c.getPackageName());
+    }
+
+    /**
+     * Phones updated from a version without pins: if capture is on, the account the phone already remembered keeps
+     * recording (its name is asked for the next time it opens the app). Runs once.
+     */
+    private static void ensurePinMigrated(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.contains("pin")) return;
+        String prev = p.getString("owner", "");
+        if (CapturePin.isAccountId(prev) && captureOn(c)) {
+            p.edit().putString("pin", prev).putString("pin_name", "").putLong("pin_since", System.currentTimeMillis()).apply();
+            adoptUnassigned(c, prev);
+        } else {
+            p.edit().putString("pin", "").apply();
+        }
+    }
+
+    private static void adoptUnassigned(Context c, String owner) {
         JSONArray cur = readArr(c, KEY), next = new JSONArray();
         for (int i = 0; i < cur.length(); i++) {
             JSONObject o = cur.optJSONObject(i);
@@ -50,6 +85,48 @@ final class UpiStore {
         }
         prefs(c).edit().putString(KEY, next.toString()).apply();
     }
+
+    /** Take the pin (no one holds it) or rename it (you hold it). Returns CapturePin.claim()'s verdict, or "bad_name". */
+    static synchronized String claimPin(Context c, String who, String rawName, String server) {
+        String verdict = CapturePin.claim(pin(c), who);
+        if (!"ok".equals(verdict)) return verdict;
+        String name = CapturePin.cleanName(rawName);
+        if (name == null) return "bad_name";
+        if (!CapturePin.isServerKey(server)) return "bad_server";
+        boolean isNew = !who.equals(prefs(c).getString("pin", ""));
+        SharedPreferences.Editor e = prefs(c).edit().putString("pin", who).putString("pin_name", name);
+        if (isNew) e.putLong("pin_since", System.currentTimeMillis()).putString("pin_server", server);
+        else if (pinServer(c).isEmpty()) e.putString("pin_server", server); // links from older versions learn their server
+        e.apply();
+        adoptUnassigned(c, who);
+        return "ok";
+    }
+
+    /**
+     * Moves the pin from `from` to `to` - only after the server confirmed that the person knows `from`'s password.
+     * Payments already waiting for `from` stay with `from`; only new payments go to `to`.
+     */
+    static synchronized String handOverPin(Context c, String from, String to, String rawName, String server) {
+        if (!CapturePin.isAccountId(from) || !CapturePin.isAccountId(to) || from.equals(to)) return "bad_account";
+        if (!from.equals(pin(c))) return "pin_changed";
+        String name = CapturePin.cleanName(rawName);
+        if (name == null) return "bad_name";
+        if (!CapturePin.isServerKey(server)) return "bad_server";
+        if (!pinServer(c).isEmpty() && !pinServer(c).equals(server)) return "other_server"; // confirmed by a different server: refused
+        prefs(c).edit().putString("pin", to).putString("pin_name", name).putLong("pin_since", System.currentTimeMillis())
+            .putString("pin_server", server).apply();
+        return "ok";
+    }
+
+    /** The owner lets go ("Stop recording on this phone"). Its waiting payments stay with it. */
+    static synchronized boolean releasePin(Context c, String who) {
+        if (!CapturePin.isAccountId(who) || !who.equals(pin(c))) return false;
+        prefs(c).edit().putString("pin", "").remove("pin_name").remove("pin_since").remove("pin_server").apply();
+        return true;
+    }
+
+    /** May the signed-in account change capture settings? (No one holds the pin, or it holds it.) */
+    static synchronized boolean mayConfigure(Context c) { return CapturePin.mayConfigure(pin(c), owner(c)); }
 
     /** Events of one account, WITHOUT the internal owner field (the server rejects unknown fields). */
     static synchronized JSONArray list(Context c, String owner) {
@@ -67,9 +144,10 @@ final class UpiStore {
         return out;
     }
 
-    /** Removes every queued event of an account (used when that account is deleted). */
+    /** Removes every queued event of an account, and its pin (used when that account is deleted). */
     static synchronized void purgeOwner(Context c, String owner) {
         if (owner == null || owner.isEmpty()) return;
+        if (owner.equals(pin(c))) prefs(c).edit().putString("pin", "").remove("pin_name").remove("pin_since").remove("pin_server").apply();
         JSONArray cur = readArr(c, KEY), keep = new JSONArray();
         for (int i = 0; i < cur.length(); i++) {
             JSONObject o = cur.optJSONObject(i);
@@ -225,12 +303,12 @@ final class UpiStore {
         return true;
     }
 
-    /** Adds an event for the currently linked account. */
+    /** Adds an event for the account this phone records for (unassigned if no account holds the pin). */
     static synchronized void add(Context c, JSONObject ev) {
         JSONArray cur = readArr(c, KEY);
         try {
             for (int i = 0; i < cur.length(); i++) if (ev.getString("id").equals(cur.getJSONObject(i).optString("id"))) return; // de-dupe
-            ev.put("owner", owner(c));
+            ev.put("owner", pin(c));
         } catch (JSONException ignored) { return; }
         JSONArray next = new JSONArray();
         int start = Math.max(0, cur.length() - (MAX - 1));

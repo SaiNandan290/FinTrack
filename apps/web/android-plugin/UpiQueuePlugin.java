@@ -138,12 +138,65 @@ public class UpiQueuePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Links capture to the signed-in account (its random account id). Payments captured from now on belong to it. */
+    /** Tells the phone which account is signed in. This does NOT change which account the phone records for (the pin). */
     @PluginMethod
     public void setOwner(PluginCall call) {
         String owner = call.getString("owner", "");
-        if (owner == null || !owner.matches("^[0-9a-fA-F-]{36}$")) { call.reject("bad account id"); return; }
+        if (!CapturePin.isAccountId(owner)) { call.reject("bad account id"); return; }
         UpiStore.setOwner(getContext(), owner);
+        call.resolve();
+    }
+
+    // ---- "This phone": which account the phone records payments for (see UpiStore / CapturePin) ---------------------
+    private static final String NOT_YOURS = "Only the account this phone records for can change this";
+
+    /** State for the signed-in account `owner`. The owner's account id is returned only so the page can ask the server
+     *  to check that owner's password; it is never shown. The phone name is shown to whoever is signed in. */
+    @PluginMethod
+    public void getPin(PluginCall call) {
+        String me = call.getString("owner", "");
+        String pin = UpiStore.pin(getContext());
+        JSObject o = new JSObject().put("pinned", !pin.isEmpty()).put("mine", !pin.isEmpty() && pin.equals(me))
+            .put("name", UpiStore.pinName(getContext())).put("since", UpiStore.pinSince(getContext()))
+            .put("captureOn", UpiStore.captureOn(getContext())).put("server", UpiStore.pinServer(getContext()));
+        if (!pin.isEmpty() && !pin.equals(me)) o.put("pinId", pin);
+        call.resolve(o);
+    }
+
+    private void pinResult(PluginCall call, String verdict) {
+        switch (verdict) {
+            case "ok": call.resolve(); break;
+            case "bad_name": call.reject("Use 1-30 letters, numbers or spaces - no email address or phone number"); break;
+            case "held_by_other": call.reject("This phone records payments for another account"); break;
+            case "pin_changed": call.reject("This phone's account changed - reopen Settings"); break;
+            case "other_server": call.reject("This phone records for an account on a different FinTrack server - switch back to that server to change it"); break;
+            case "bad_server": call.reject("Could not confirm which FinTrack server you are signed in to - sign in again"); break;
+            default: call.reject("bad account id");
+        }
+    }
+
+    /** Take the pin when no account holds it (or rename it when you hold it). The signed-in account only. */
+    @PluginMethod
+    public void claimPin(PluginCall call) {
+        String who = call.getString("owner", "");
+        if (!who.equals(UpiStore.owner(getContext()))) { call.reject("bad account id"); return; }
+        pinResult(call, UpiStore.claimPin(getContext(), who, call.getString("name", ""), call.getString("server", "")));
+    }
+
+    /** Called only after the server confirmed the current owner's password (POST /upi/phone-handover), or that the
+     *  owner's account no longer exists (POST /upi/phone-orphan) - and only if it is the server the link was made on. */
+    @PluginMethod
+    public void handOverPin(PluginCall call) {
+        String to = call.getString("owner", "");
+        if (!to.equals(UpiStore.owner(getContext()))) { call.reject("bad account id"); return; }
+        pinResult(call, UpiStore.handOverPin(getContext(), call.getString("from", ""), to, call.getString("name", ""), call.getString("server", "")));
+    }
+
+    /** "Stop recording on this phone" - the owner only. Its waiting payments stay with it. */
+    @PluginMethod
+    public void releasePin(PluginCall call) {
+        String who = call.getString("owner", "");
+        if (!who.equals(UpiStore.owner(getContext())) || !UpiStore.releasePin(getContext(), who)) { call.reject(NOT_YOURS); return; }
         call.resolve();
     }
 
@@ -177,12 +230,14 @@ public class UpiQueuePlugin extends Plugin {
     /** "Always trust this sender": its bank alerts count immediately from now on. */
     @PluginMethod
     public void trustSender(PluginCall call) {
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
         if (UpiStore.trustSender(getContext(), call.getString("sender", ""))) call.resolve();
         else call.reject("That is not an SMS sender code (example: JD-ABCBNK)");
     }
 
     @PluginMethod
     public void untrustSender(PluginCall call) {
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
         UpiStore.untrustSender(getContext(), call.getString("sender", ""));
         call.resolve();
     }
@@ -196,12 +251,14 @@ public class UpiQueuePlugin extends Plugin {
 
     @PluginMethod
     public void allowApp(PluginCall call) {
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
         if (UpiStore.addApp(getContext(), call.getString("pkg"))) call.resolve();
         else call.reject("That is not a valid Android package name (example: com.example.bank)");
     }
 
     @PluginMethod
     public void removeApp(PluginCall call) {
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
         UpiStore.removeApp(getContext(), call.getString("pkg"));
         call.resolve();
     }
@@ -274,6 +331,9 @@ public class UpiQueuePlugin extends Plugin {
     @PluginMethod
     public void setSmsEnabled(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
+        // turning capture on links the phone to you first (name it), so payments never go to an account by accident
+        if (on && !UpiStore.owner(getContext()).equals(UpiStore.pin(getContext()))) { call.reject("Name this phone first"); return; }
         if (on && getPermissionState("sms") != PermissionState.GRANTED) { call.reject("SMS permission not granted"); return; }
         UpiStore.setSmsEnabled(getContext(), on);
         call.resolve(smsStatus());
@@ -285,6 +345,7 @@ public class UpiQueuePlugin extends Plugin {
 
     @PluginMethod
     public void setCreditsEnabled(PluginCall call) {
+        if (!UpiStore.mayConfigure(getContext())) { call.reject(NOT_YOURS); return; }
         UpiStore.setCreditsEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
         call.resolve(new JSObject().put("enabled", UpiStore.creditsEnabled(getContext())));
     }

@@ -141,8 +141,50 @@ def quota_available(user_id: int, name: str, per_day: int) -> bool:
     return w.hit(f"{user_id}:d", per_day, 86_400)
 
 
+class FailureLock:
+    """Counts FAILED attempts per key; once `limit` failures fall inside `window_s`, the key is locked until the
+    oldest of them ages out. Successful attempts are not counted."""
+
+    def __init__(self, limit: int, window_s: float):
+        self.limit, self.window_s = limit, window_s
+        self.fails: dict[str, deque] = {}
+        self.lock = threading.Lock()
+
+    def _live(self, key: str, now: float) -> deque:
+        q = self.fails.get(key)
+        if q is None:
+            if len(self.fails) >= _Window.MAX_KEYS:
+                for k in [k for k, v in self.fails.items() if not v or now - v[-1] > self.window_s]:
+                    del self.fails[k]
+            q = self.fails[key] = deque()
+        while q and now - q[0] > self.window_s:
+            q.popleft()
+        return q
+
+    def locked(self, *keys: str) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            return any(len(self._live(k, now)) >= self.limit for k in keys)
+
+    def fail(self, *keys: str) -> None:
+        now = time.monotonic()
+        with self.lock:
+            for k in keys:
+                self._live(k, now).append(now)
+
+    def reset(self):
+        with self.lock:
+            self.fails.clear()
+
+
+# "Record this phone's payments for my account instead": 5 wrong owner passwords per phone owner (and per asking
+# account) lock the switch for 15 minutes, so the owner's password can't be guessed this way.
+handover_lock = FailureLock(5, 15 * 60)
+
+
 def reset_limits() -> None:
     auth_limiter.reset()
     _account_window.reset()
+    handover_lock.reset()
     for w in _user_windows.values():
         w.reset()

@@ -213,6 +213,19 @@ class UpiBatch(Strict):
     events: list[UpiEvent] = Field(max_length=100)
 
 
+class PhoneOrphanIn(Strict):
+    """The account a phone records for, when the person believes it was deleted."""
+    account_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+class PhoneHandoverIn(Strict):
+    """Email and password of the account a phone currently records payments for, plus that account's random id
+    (as the phone knows it). Checked only; never stored, and no sign-in tokens are issued."""
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+    account_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
 # ---- chat
 class ChatTurn(Strict):
     role: Literal["user", "assistant"]

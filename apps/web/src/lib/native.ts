@@ -16,6 +16,10 @@ export interface NativeApi {
   getPending(o: { owner: string }): Promise<{ events: UpiEvent[] }>;
   clearPending(o: { owner: string; ids: string[] }): Promise<void>;
   purgeOwner(o: { owner: string }): Promise<void>;
+  getPin(o: { owner: string }): Promise<{ pinned: boolean; mine: boolean; name: string; since: number; captureOn: boolean; server?: string; pinId?: string }>;
+  claimPin(o: { owner: string; name: string; server: string }): Promise<void>;
+  handOverPin(o: { owner: string; from: string; name: string; server: string }): Promise<void>;
+  releasePin(o: { owner: string }): Promise<void>;
   getDiagnostics(): Promise<{ log: UpiLogEntry[]; connectedAt: number; trustedSenders?: string[] }>;
   clearLog(): Promise<void>;
   getAllowedApps(): Promise<{ apps: string[] }>;

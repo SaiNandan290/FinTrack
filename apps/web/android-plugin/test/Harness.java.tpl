@@ -71,6 +71,7 @@ class T {
     creditTests();
     modeTests();
     linkTests();
+    pinTests();
   }
 
   static void t(String name, boolean cond) { if (!cond) { fail++; System.out.println("FAIL " + name); } }
@@ -222,5 +223,48 @@ class T {
     }
     t("unknown app has no package", CompareApps.packageOf("evilapp") == null && CompareApps.hostsOf("evilapp").isEmpty());
     t("null app", CompareApps.packageOf(null) == null && CompareApps.hostsOf(null).isEmpty());
+  }
+
+  static String unesc(String s) {
+    s = s.replace("\\s", " ");
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\\\u([0-9A-Fa-f]{4})").matcher(s);
+    StringBuilder b = new StringBuilder();
+    while (m.find()) m.appendReplacement(b, java.util.regex.Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(m.group(1), 16))));
+    m.appendTail(b);
+    return b.toString();
+  }
+
+  static void pinTests() {
+    // phone names: the same table is run against src/lib/phoneName.ts (npm run test:pin)
+    try {
+      int n = 0;
+      for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("test/phone-names.tsv"), java.nio.charset.StandardCharsets.UTF_8)) {
+        if (line.startsWith("#") || !line.contains("\t")) continue;
+        String[] f = line.split("\t", -1);
+        String in = unesc(f[0]), want = f[1].equals("-") ? null : unesc(f[1]);
+        t("phone name [" + f[0] + "]", java.util.Objects.equals(CapturePin.cleanName(in), want));
+        n++;
+      }
+      t("phone name cases read", n >= 25);
+    } catch (java.io.IOException e) { t("phone-names.tsv readable", false); }
+    t("null name", CapturePin.cleanName(null) == null);
+
+    String a = "3f9a1c2e-7b4d-4e2a-9c1b-0a1b2c3d4e5f", b = "11111111-2222-4333-8444-555555555555";
+    t("account id ok", CapturePin.isAccountId(a));
+    for (String bad : new String[] { null, "", "3F9A1C2E-7B4D-4E2A-9C1B-0A1B2C3D4E5F", "3f9a1c2e7b4d4e2a9c1b0a1b2c3d4e5f", "3f9a1c2e-7b4d-4e2a-9c1b-0a1b2c3d4e5f\n",
+        "------------------------------------", "a@b.com", "../../etc/passwd" })
+      t("account id refused: " + bad, !CapturePin.isAccountId(bad));
+    t("server key ok", CapturePin.isServerKey("srvKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=") && CapturePin.isServerKey(""));
+    t("server key refused", !CapturePin.isServerKey(null) && !CapturePin.isServerKey("short") && !CapturePin.isServerKey("has space aaaaaaaaaaaaaaaaaaaa") && !CapturePin.isServerKey("x".repeat(201)));
+    // who may take the pin
+    t("free phone: first account takes it", "ok".equals(CapturePin.claim("", a)));
+    t("free phone (never set)", "ok".equals(CapturePin.claim(null, a)));
+    t("owner renames", "ok".equals(CapturePin.claim(a, a)));
+    t("another account cannot take it", "held_by_other".equals(CapturePin.claim(a, b)));
+    t("signed-out / bad id cannot take it", "bad_account".equals(CapturePin.claim("", "")) && "bad_account".equals(CapturePin.claim(a, null)));
+    // who may change capture settings
+    t("owner configures", CapturePin.mayConfigure(a, a));
+    t("other account cannot configure", !CapturePin.mayConfigure(a, b) && !CapturePin.mayConfigure(a, ""));
+    t("unpinned phone: settings open", CapturePin.mayConfigure("", b));
   }
 }

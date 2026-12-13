@@ -1,9 +1,10 @@
 // Bridge to the native Android plugin (apps/web/android-plugin). On web/desktop every call is a safe no-op.
 import { App } from "@capacitor/app";
-import { api, cacheAccountId, cachedAccountId, hasSession, onAuthChange } from "./api";
+import { api, cacheAccountId, cachedAccountId, hasSession, onAuthChange, pinnedKey } from "./api";
 import type { UpiLogEntry } from "./native";
 
 import { isNative, Native } from "./native";
+import { cleanPhoneName } from "./phoneName";
 export { isNative };
 export type { UpiEvent, UpiLogEntry, SmsTestResult } from "./native";
 
@@ -17,6 +18,52 @@ export async function linkUpiAccount(accountId: string): Promise<void> {
   cacheAccountId(accountId);
   if (isNative) await Native.setOwner({ owner: accountId }).catch(() => {});
 }
+// ---- "This phone": the ONE account this phone records payments for (the pin). It is set when an account turns capture
+// on, and does not follow whoever signs in. Rules and storage are on the phone (CapturePin.java / UpiStore.java).
+export type PhonePin = { pinned: boolean; mine: boolean; name: string; since: number; captureOn: boolean; server?: string; pinId?: string };
+export async function phonePin(): Promise<PhonePin | null> {
+  if (!isNative || !owner) return null;
+  try { return await Native.getPin({ owner }); } catch { return null; }
+}
+const signedIn = () => { if (!owner) throw new Error("Sign in again"); return owner; };
+/** Record this phone's payments for the signed-in account (no account holds it yet), or rename it (you hold it). */
+export async function claimPhone(name: string): Promise<void> {
+  const cleaned = cleanPhoneName(name);
+  if (!cleaned) throw new Error(BAD_NAME);
+  await Native.claimPin({ owner: signedIn(), name: cleaned, server: pinnedKey() ?? "" });
+}
+const BAD_NAME = "Use 1-30 letters, numbers or spaces - no email address or phone number";
+/** The phone link remembers the (verified) server it was made on; a switch confirmed by any other server is refused
+ *  here and again on the phone, so pointing the app at a server that always says "yes" doesn't work. */
+async function currentOther(me: string) {
+  const cur = await Native.getPin({ owner: me });
+  if (!cur.pinned || cur.mine || !cur.pinId) throw new Error("This phone's account changed - reopen Settings");
+  const server = pinnedKey() ?? "";
+  if (cur.server && cur.server !== server) throw new Error("This phone records for an account on a different FinTrack server - switch back to that server to change it");
+  return { from: cur.pinId, server };
+}
+/** Move the phone from its current account to the signed-in one. The server checks the CURRENT account's email and
+ *  password first (nothing is stored); payments already waiting for that account stay with it. */
+export async function handOverPhone(email: string, password: string, name: string): Promise<void> {
+  const me = signedIn();
+  const cleaned = cleanPhoneName(name);
+  if (!cleaned) throw new Error(BAD_NAME);
+  const { from, server } = await currentOther(me);
+  await api.post("/upi/phone-handover", { email: email.trim(), password, account_id: from });
+  await Native.handOverPin({ owner: me, from, name: cleaned, server });
+}
+/** The account this phone records for was deleted (e.g. from the PC): the server confirms it no longer exists. */
+export async function takeOrphanPhone(name: string): Promise<void> {
+  const me = signedIn();
+  const cleaned = cleanPhoneName(name);
+  if (!cleaned) throw new Error(BAD_NAME);
+  const { from, server } = await currentOther(me);
+  await api.post("/upi/phone-orphan", { account_id: from });
+  await Native.handOverPin({ owner: me, from, name: cleaned, server });
+}
+/** "Stop recording on this phone": your waiting payments stay yours; new ones wait for the next account that turns capture on. */
+export async function releasePhone(): Promise<void> { await Native.releasePin({ owner: signedIn() }); }
+
 /** After the account is deleted: drop anything still queued for it on this phone. */
 export async function forgetUpiAccount(accountId: string): Promise<void> {
   if (isNative) await Native.purgeOwner({ owner: accountId }).catch(() => {});

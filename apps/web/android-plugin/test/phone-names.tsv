@@ -1,0 +1,28 @@
+# Phone-name rules, checked against BOTH CapturePin.java and src/lib/phoneName.ts.
+# input<TAB>expected cleaned name, or - when the name must be refused. \s = a space, \uXXXX = that character.
+My phone	My phone
+Sai's phone	Sai's phone
+\s  Office   phone \s	Office phone
+Ravi (work)	Ravi (work)
+A&B-phone_2	A&B-phone_2
+साई का फ़ोन	साई का फ़ोन
+சாய் போன்	சாய் போன்
+Phone 2	Phone 2
+X	X
+123456789012345678901234567890	-
+abcdefghijklmnopqrstuvwxyz1234	abcdefghijklmnopqrstuvwxyz1234
+abcdefghijklmnopqrstuvwxyz12345	-
+	-
+\s   \s	-
+sai@gmail.com	-
+Sai at gmail.com	Sai at gmail.com
+9876543210	-
+Call 98765 43210	-
++91 phone	-
+Phone 123456	Phone 123456
+<script>	-
+a/b	-
+name;drop	-
+emoji 📱	-
+evil\u202Etxt	-
+bell\u0007x	-

@@ -6,7 +6,8 @@ import { api, ApiError, downloadExport, getApiUrl, logout, pinServer, setApiUrl,
 import { describeDiscovery, discoverServer, portOf } from "../lib/discover";
 import { Native } from "../lib/native";
 import { RESULT_LABEL } from "../lib/labels";
-import { allowApp, allowedApps, creditsEnabled, setCreditsEnabled, disableSms, enableSms, forgetUpiAccount, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, syncUpi, trustSender, untrustSender, upiAccess, upiDiagnostics, UpiLogEntry } from "../lib/upi";
+import { allowApp, allowedApps, creditsEnabled, setCreditsEnabled, disableSms, enableSms, forgetUpiAccount, smsStatus, removeApp, isNative, openUpiSettings, pendingUpiCount, phonePin, syncUpi, trustSender, untrustSender, upiAccess, upiDiagnostics, UpiLogEntry, type PhonePin } from "../lib/upi";
+import ThisPhone, { type Naming } from "../components/ThisPhone";
 
 export default function Settings() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<{ email: string; email_notifications: boolean; account_id: string; ai_enabled: boolean; learn_categories: boolean; is_admin: boolean }>("/auth/me") });
@@ -28,8 +29,17 @@ export default function Settings() {
   const [srvBusy, setSrvBusy] = useState(false);
   const [phoneIps, setPhoneIps] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
+  const [pin, setPin] = useState<PhonePin | null>(null);
+  const [naming, setNaming] = useState<Naming>(null);
+  // your password was used to hand a phone that recorded for you to another account (last 30 days)
+  const handovers = useQuery({ queryKey: ["phone-handovers"], queryFn: () => api.get<{ handovers: string[] }>("/upi/phone-handovers") });
 
-  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps(), smsStatus(), creditsEnabled()]).then(([granted, pending, d, a, sm, cr]) => { setUpi({ granted, pending }); setDiag(d); setTrusted(d.trustedSenders); setApps(a); setSms(sm); setCredits(cr); });
+  const refreshUpi = () => Promise.all([upiAccess(), pendingUpiCount(), upiDiagnostics(), allowedApps(), smsStatus(), creditsEnabled(), phonePin()]).then(([granted, pending, d, a, sm, cr, pn]) => { setUpi({ granted, pending }); setDiag(d); setTrusted(d.trustedSenders); setApps(a); setSms(sm); setCredits(cr); setPin(pn); });
+  // capture settings belong to the account this phone records for (the phone enforces this too)
+  const locked = !!pin?.pinned && !pin.mine;
+  const turnOnSms = async () => { try { const r = await enableSms(); setSms(r); toast(r.enabled ? "Bank SMS capture is on" : "Permission was not granted", r.enabled ? "ok" : "err"); } catch (e) { toast(e instanceof Error && e.message ? e.message : "Could not enable SMS capture", "err"); } };
+  // turning capture on links the phone to you first (a name is required), unless it already records for you
+  const afterClaim = async (why: Naming) => { if (why === "notif") await openUpiSettings(); else if (why === "sms") await turnOnSms(); refreshUpi(); };
   useEffect(() => {
     if (!isNative) return;
     refreshUpi();
@@ -97,6 +107,14 @@ export default function Settings() {
         )}
       </Card>
 
+      {!!handovers.data?.handovers.length && (
+        <Card className="space-y-2 border-high/40">
+          <h2 className="font-display text-lg">A phone stopped recording your payments</h2>
+          <p className="text-sm text-muted">On <b className="text-text">{handovers.data.handovers.map((t) => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })).join(", ")}</b>, your email and password were used on a phone that recorded your payments, to make it record for another FinTrack account instead. Payments that were already waiting there stayed yours.</p>
+          <p className="text-xs text-muted">If that wasn't you, someone knows your password: use "Log out on all devices" above and ask the administrator of your FinTrack server for help. This note disappears after 30 days.</p>
+        </Card>
+      )}
+
       {isNative && (
         <Card className="space-y-3">
           <h2 className="font-display text-lg">Server</h2>
@@ -114,15 +132,16 @@ export default function Settings() {
         <Card className="space-y-3">
           <h2 className="font-display text-lg">UPI auto-capture</h2>
           <p className="text-sm text-muted">Payments you make and money you receive are read automatically in the background once notification access is on - even when FinTrack is closed. Only the amount, direction, time and the other person's or merchant's name are kept; account numbers, UPI IDs, phone numbers and reference IDs are discarded on the phone. Captured payments are uploaded about once a minute while the app is open and every time you open it. "Upload now" just does it immediately.</p>
+          <ThisPhone pin={pin} naming={naming} setNaming={setNaming} afterClaim={afterClaim} onChanged={refreshUpi} />
           <ul className="text-sm space-y-1">
             <li>Notification access: <b className={upi.granted ? "text-low" : "text-high"}>{upi.granted ? "on" : "off"}</b></li>
             <li>Capture service: <b className={diag.connectedAt ? "text-low" : "text-high"}>{diag.connectedAt ? `running (connected ${new Date(diag.connectedAt).toLocaleString("en-IN")})` : "not connected yet"}</b>{!diag.connectedAt && upi.granted && <span className="text-muted"> - switch notification access off and on again for FinTrack</span>}</li>
             <li>Waiting to upload: <b>{upi.pending}</b></li>
           </ul>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={credits} onChange={async (e) => { try { setCredits(await setCreditsEnabled(e.target.checked)); } catch { toast("Could not change this setting", "err"); } }} />
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={credits} disabled={locked} onChange={async (e) => { try { setCredits(await setCreditsEnabled(e.target.checked)); } catch { toast("Could not change this setting", "err"); } }} />
             <span>Also log money received as income <span className="block text-xs text-muted">Salary, refunds, interest and UPI payments from people, from the same bank SMS and payment-app notifications. Payment requests, failed payments, offers, wallet/reward points and credit-card bill payments are never counted. A transfer between your own accounts waits for you to confirm. Captured income is used for your monthly income only if you haven't entered it yourself.</span></span></label>
           <div className="flex flex-wrap gap-2">
-            {!upi.granted && <Btn onClick={() => openUpiSettings()}>Turn on in Android settings</Btn>}
+            {!upi.granted && !locked && <Btn onClick={() => (pin?.mine ? openUpiSettings() : setNaming("notif"))}>Turn on in Android settings</Btn>}
             <Btn variant="soft" onClick={async () => { try { const n = await syncUpi(); toast(n ? `${n} payment${n === 1 ? "" : "s"} uploaded` : "Nothing waiting to upload", n ? "ok" : "info"); qc.invalidateQueries(); } catch (e) { toast(e instanceof ApiError ? e.message : "Upload failed - check the server address on the login screen", "err"); } refreshUpi(); }}>Upload now</Btn>
           </div>
           <div className="space-y-2 rounded-2xl border border-line/60 p-3">
@@ -130,25 +149,25 @@ export default function Settings() {
             <p className="text-xs text-muted">For payment apps that show no notification. Uses Android's <b>receive-only</b> SMS permission: FinTrack can see new messages as they arrive but can never read your inbox. Messages from people, phone numbers and promotional senders are dropped untouched. Debit and credit alerts from banks on the built-in list (IDFC FIRST, SBI, HDFC, ICICI, Axis, Kotak and 40+ others) are recorded automatically from any of your accounts. A business sender that is not on the list is used only if the message looks like a real bank alert (masked account number + debit or credit wording), and its first message waits for you to confirm - tap "Always trust this sender" once if it is your bank. "Sent you money by mistake" texts from phone numbers are never read. Text is parsed in memory and never saved or logged; only the amount, direction, the other party's name and time are kept.</p>
             <div className="flex flex-wrap gap-2">
               {!sms.enabled
-                ? <Btn onClick={async () => { try { const r = await enableSms(); setSms(r); toast(r.enabled ? "Bank SMS capture is on" : "Permission was not granted", r.enabled ? "ok" : "err"); } catch { toast("Could not enable SMS capture", "err"); } }}>Turn on (asks for SMS permission)</Btn>
-                : <Btn variant="soft" onClick={async () => setSms(await disableSms())}>Turn off</Btn>}
+                ? <Btn disabled={locked} onClick={() => (pin?.mine ? turnOnSms() : setNaming("sms"))}>Turn on (asks for SMS permission)</Btn>
+                : <Btn variant="soft" disabled={locked} onClick={async () => { try { setSms(await disableSms()); } catch (e) { toast(e instanceof Error && e.message ? e.message : "Could not change this setting", "err"); } }}>Turn off</Btn>}
             </div>
             {trusted.length > 0 && (
               <div className="space-y-1"><p className="text-xs text-muted">SMS senders you trust (in addition to the built-in bank list):</p>
-                <ul className="text-xs space-y-1">{trusted.map((t) => <li key={t} className="flex items-center justify-between rounded-xl bg-ink/50 px-2.5 py-1.5">{t}<button className="text-critical" onClick={async () => { await untrustSender(t); refreshUpi(); }} aria-label={`Stop trusting ${t}`}>Remove</button></li>)}</ul></div>
+                <ul className="text-xs space-y-1">{trusted.map((t) => <li key={t} className="flex items-center justify-between rounded-xl bg-ink/50 px-2.5 py-1.5">{t}{!locked && <button className="text-critical" onClick={async () => { await untrustSender(t); refreshUpi(); }} aria-label={`Stop trusting ${t}`}>Remove</button>}</li>)}</ul></div>
             )}
             {!sms.granted && !sms.enabled && <p className="text-xs text-muted">If Android does not show the permission prompt or the option is greyed out: Settings → Apps → FinTrack → ⋮ → Allow restricted settings, then try again.</p>}
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium">Payment apps FinTrack may read</p>
             <p className="text-xs text-muted">Built in: Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED and some bank apps. If you use another UPI or banking app, add it here (its Android package name, for example com.example.bank). In debug builds, payment apps FinTrack noticed but may not read appear under "Needs your decision" below.</p>
-            {apps.length > 0 && <ul className="text-xs space-y-1">{apps.map((a) => <li key={a} className="flex items-center justify-between rounded-xl bg-ink/50 px-2.5 py-1.5">{a}<button className="text-critical" onClick={async () => { await removeApp(a); refreshUpi(); }} aria-label={`Remove ${a}`}>Remove</button></li>)}</ul>}
-            <div className="flex gap-2">
+            {apps.length > 0 && <ul className="text-xs space-y-1">{apps.map((a) => <li key={a} className="flex items-center justify-between rounded-xl bg-ink/50 px-2.5 py-1.5">{a}{!locked && <button className="text-critical" onClick={async () => { await removeApp(a); refreshUpi(); }} aria-label={`Remove ${a}`}>Remove</button>}</li>)}</ul>}
+            {!locked && <div className="flex gap-2">
               <Input value={pkgInput} onChange={(e) => setPkgInput(e.target.value)} placeholder="com.example.bank" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Package name" />
               <Btn variant="soft" disabled={!pkgInput.trim()} onClick={async () => { try { await allowApp(pkgInput.trim()); setPkgInput(""); toast("App added"); refreshUpi(); } catch (e) { toast(e instanceof Error ? e.message : "Invalid package name", "err"); } }}>Add</Btn>
-            </div>
+            </div>}
           </div>
-          {decisions.length > 0 && (
+          {decisions.length > 0 && !locked && (
             <div className="space-y-2 rounded-2xl border border-high/40 p-3">
               <p className="text-sm font-medium">Needs your decision</p>
               <ul className="text-xs space-y-2">{decisions.map((e) => {
