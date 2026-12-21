@@ -163,7 +163,7 @@ public final class BankSmsParser {
     public static Parsed parseCredit(String body) {
         if (!"ok".equals(explainCredit(body))) return null;
         String all = body.trim();
-        return new Parsed(amountOf(all), payerOf(all), rrnOf(all), true, creditHint(all), paymentMode(all, "OTHER"));
+        return new Parsed(amountOf(all), payerOf(all), rrnOf(all), true, creditHint(all), paymentMode(all, fallbackMode(all)));
     }
 
     /** Short result code for a credit: ok | not_credit | rejected | card_credit | no_amount | empty. Never any text. */
@@ -205,6 +205,16 @@ public final class BankSmsParser {
         return dflt;
     }
 
+    /**
+     * The method when the text names none: a 12-digit numeric reference is the UPI transaction id (RRN), so it is UPI
+     * (card, ATM, IMPS, NEFT, RTGS, net-banking and auto-debit alerts name themselves and are matched first).
+     * Some banks' UPI alerts never say "UPI", e.g. "Sent Rs.249.00 From HDFC Bank A/C *1234 To SWIGGY ... Ref 634512345678".
+     */
+    static String fallbackMode(String all) {
+        String ref = rrnOf(all);
+        return ref != null && ref.length() == 12 ? "UPI" : "OTHER";
+    }
+
     /** refund | cashback | salary | interest | null - only a label for the category; no text leaves the phone. */
     public static String creditHint(String all) {
         if (all == null) return null;
@@ -227,7 +237,7 @@ public final class BankSmsParser {
         if (explain(body).equals("ok") == false) return null;
         String all = body.trim();
         double amount = amountOf(all);
-        return new Parsed(amount, receiverOf(all), rrnOf(all), false, null, paymentMode(all, "OTHER"));
+        return new Parsed(amount, receiverOf(all), rrnOf(all), false, null, paymentMode(all, fallbackMode(all)));
     }
 
     /** Short result code only - never any of the text. */

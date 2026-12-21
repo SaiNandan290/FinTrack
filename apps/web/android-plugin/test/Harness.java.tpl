@@ -197,6 +197,12 @@ class T {
     md("imps-in", "Rs 3,000 credited to your A/c XX1234 via IMPS from PRIYA S. IMPS Ref 433612349999", "IMPS", "Priya S", true);
     md("upi-in", "Dear Customer, Acct XX123 is credited with Rs 1,200.00 on 12-Oct-24 from PRIYA SHARMA. UPI:428112345693", "UPI", "Priya Sharma", true);
     md("unknown", "Rs 45 debited from A/c XX1234 to Zepto Marketplace on 12-10-24", "OTHER", "Zepto Marketplace", false);
+    // UPI alerts that never say "UPI": the 12-digit reference (RRN) gives them away
+    md("upi-no-word", "Sent Rs.249.00 From HDFC Bank A/C *1234 To SWIGGY On 13/12/26 Ref 634512345678 Not You? Call 18002586161", "UPI", "Swiggy", false);
+    md("upi-no-word-2", "Rs.120.00 debited from A/c XX1234 on 13-12-26 to CHAI POINT. Ref no 634512345679", "UPI", "Chai Point", false);
+    md("upi-no-word-in", "Rs 500.00 credited to A/c XX1234 on 13-12-26 from RAHUL KUMAR. Ref 634512345680", "UPI", "Rahul Kumar", true);
+    md("short-ref-stays-other", "Rs 349 debited from A/c XX1234 to ACME STORE on 13-12-26. Ref 123456789", "OTHER", "Acme Store", false);
+    md("imps-ref-stays-imps", "INR 2,000.00 debited from A/c XX1234 for IMPS txn to PRIYA SHARMA on 13-12-26. Ref 634512345681", "IMPS", "Priya Sharma", false);
     // "towards UPI payment to NAME" still finds the payee after "to"
     md("towards-upi", "Your A/c XX1234 has been debited by INR 120.00 on 12-OCT-24 towards UPI payment to Chai Point. UPI Ref 428112345679", "UPI", "Chai Point", false);
     // notifications: UPI apps default to UPI; a bank app saying NEFT is labelled NEFT

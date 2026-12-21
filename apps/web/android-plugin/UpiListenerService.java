@@ -79,7 +79,7 @@ public class UpiListenerService extends NotificationListenerService {
             if (!UpiStore.markSeen(getApplicationContext(), id)) return; // re-posted / updated notification
             // same payment already captured from the bank SMS? (5-minute window, same amount, same direction)
             String dup = UpiStore.checkDuplicate(getApplicationContext(), "notification", p.credit, p.amount, sbn.getPostTime(), p.merchant);
-            if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.addLog(getApplicationContext(), pkg, "duplicate"); return; }
+            if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.upgradeMode(getApplicationContext(), p.credit, p.amount, sbn.getPostTime(), p.mode); UpiStore.addLog(getApplicationContext(), pkg, "duplicate"); return; }
             JSONObject ev = new JSONObject()
                 .put("id", id)
                 .put("amount", p.amount)

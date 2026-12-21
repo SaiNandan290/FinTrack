@@ -286,6 +286,40 @@ final class UpiStore {
         return verdict;
     }
 
+    /**
+     * The same payment arrived a second time (bank SMS + payment-app notification) and was dropped as a duplicate.
+     * If the copy still waiting to upload only knows "OTHER" and this one names the method (e.g. UPI), keep the better
+     * one. Only the method changes; nothing already uploaded is touched.
+     */
+    static synchronized boolean upgradeMode(Context c, boolean credit, double amount, long when, String mode) {
+        if (mode == null || "OTHER".equals(mode)) return false;
+        JSONArray cur = readArr(c, KEY);
+        for (int i = 0; i < cur.length(); i++) {
+            JSONObject o = cur.optJSONObject(i);
+            if (o == null || !"OTHER".equals(o.optString("mode", "OTHER"))) continue;
+            if (credit != "credit".equals(o.optString("direction", "debit"))) continue;
+            if (Math.abs(o.optDouble("amount") - amount) >= 0.005) continue;
+            long ts = parseIso(o.optString("timestamp", ""));
+            if (ts < 0 || Math.abs(ts - when) > DUP_WINDOW_MS) continue;
+            try { o.put("mode", mode); } catch (JSONException e) { return false; }
+            prefs(c).edit().putString(KEY, cur.toString()).apply();
+            return true;
+        }
+        return false;
+    }
+
+    /** Reads isoTime()'s own format back ("2026-12-13T10:15:30+05:30"); -1 if it isn't that. */
+    static long parseIso(String s) {
+        if (s == null || !s.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$")) return -1;
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            long base = f.parse(s.substring(0, 19)).getTime();
+            int off = (Integer.parseInt(s.substring(20, 22)) * 60 + Integer.parseInt(s.substring(23, 25))) * 60_000;
+            return s.charAt(19) == '+' ? base - off : base + off;
+        } catch (java.text.ParseException | NumberFormatException e) { return -1; }
+    }
+
     /** True if this id was already handled (read-only check). */
     static synchronized boolean wasSeen(Context c, String id) {
         JSONArray cur = readArr(c, "seen");

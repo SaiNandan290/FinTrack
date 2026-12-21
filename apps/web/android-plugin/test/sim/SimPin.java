@@ -88,8 +88,28 @@ public class SimPin {
     t("no pin until someone turns capture on", UpiStore.pin(off).isEmpty());
     t("then B can take it", "ok".equals(UpiStore.claimPin(off, B, "B phone", SRV)));
 
-    System.out.println(fail == 0 ? "ALL " + checks + " PHONE-PIN SIMULATION CHECKS PASSED" : fail + " FAILED");
+    System.out.println("-- SMS + notification for one payment: the better payment method is kept --");
+    Context dp = new Context() {};
+    UpiStore.setOwner(dp, A); UpiStore.claimPin(dp, A, "Sai's phone", SRV);
+    long now = 1765600000000L;
+    t("time format reads back", UpiStore.parseIso(UpiStore.isoTime(now)) == now && UpiStore.parseIso("13/12/2026") == -1);
+    UpiStore.add(dp, new JSONObject().put("id", "sms-1").put("amount", 249.0).put("timestamp", UpiStore.isoTime(now)).put("mode", "OTHER"));
+    UpiStore.add(dp, new JSONObject().put("id", "sms-2").put("amount", 500.0).put("timestamp", UpiStore.isoTime(now)).put("mode", "OTHER").put("direction", "credit"));
+    t("different amount: untouched", !UpiStore.upgradeMode(dp, false, 250.0, now + 20_000, "UPI"));
+    t("money in vs money out: untouched", !UpiStore.upgradeMode(dp, true, 249.0, now + 20_000, "UPI"));
+    t("too far apart in time: untouched", !UpiStore.upgradeMode(dp, false, 249.0, now + 6 * 60_000, "UPI"));
+    t("'OTHER' never overwrites", !UpiStore.upgradeMode(dp, false, 249.0, now + 20_000, "OTHER"));
+    t("notification says UPI -> waiting payment becomes UPI", UpiStore.upgradeMode(dp, false, 249.0, now + 20_000, "UPI") && "UPI".equals(modeOf(dp, A, "sms-1")));
+    t("a known method is never changed again", !UpiStore.upgradeMode(dp, false, 249.0, now + 30_000, "DEBIT_CARD") && "UPI".equals(modeOf(dp, A, "sms-1")));
+    t("money in upgrades too", UpiStore.upgradeMode(dp, true, 500.0, now - 60_000, "UPI") && "UPI".equals(modeOf(dp, A, "sms-2")));
+
+    System.out.println(fail == 0 ? "ALL " + checks + " PHONE SIMULATION CHECKS PASSED" : fail + " FAILED");
     System.exit(fail == 0 ? 0 : 1);
+  }
+  static String modeOf(Context c, String who, String id) {
+    JSONArray l = UpiStore.list(c, who);
+    for (int i = 0; i < l.length(); i++) { JSONObject o = l.optJSONObject(i); if (o != null && id.equals(o.optString("id"))) return o.optString("mode"); }
+    return null;
   }
   static JSONArray stripIds(Context c, String who) { return UpiStore.list(c, who); }
   static boolean sinceKept(Context c, String who) {

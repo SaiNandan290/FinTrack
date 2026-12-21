@@ -62,7 +62,7 @@ public class SmsReceiver extends BroadcastReceiver {
         if (review == null && p.rrn != null && UpiStore.wasSeen(ctx, UpiStore.keyedId(ctx, (p.credit ? "rrn|" : "rrn-in|") + p.rrn)))
             review = "possible_self_transfer";
         String dup = UpiStore.checkDuplicate(ctx, "sms", p.credit, p.amount, when, p.receiver);
-        if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.addLog(ctx, tag, "duplicate"); return; }
+        if (UpiStore.DUP_DROP.equals(dup)) { UpiStore.upgradeMode(ctx, p.credit, p.amount, when, p.mode); UpiStore.addLog(ctx, tag, "duplicate"); return; }
         if (review == null && dup != null) review = dup;
         try {
             JSONObject ev = new JSONObject()
